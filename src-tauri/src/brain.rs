@@ -18,7 +18,7 @@ pub const ACTS: &[&str] = &[
     "walk", "run", "sit", "sleep", "dance", "sing", "stunt", "bike", "car", "swing", "skate",
     "balloon", "read", "wave", "love", "eat", "cheer", "sad", "work", "alert", "chase", "scared",
     "roll", "bamboo", "nap", "guitar", "kite", "umbrella", "fish", "football", "yoga", "coffee",
-    "bubbles", "cake", "special",
+    "bubbles", "cake", "special", "zap", "drained",
 ];
 /// Acts that need both buddies.
 pub const DUOS: &[&str] = &["fight", "hug", "highfive"];
@@ -27,7 +27,7 @@ const RIDES: &[&str] = &["bike", "car", "swing"];
 pub const EVENTS: &[&str] = &[
     "working", "permission", "done", "commit", "pass", "fail", "battery_low", "cpu_high", "idle",
     "back", "code_app", "design_app", "chat_app", "study_app", "game_app", "music_app", "water",
-    "break", "focus", "rest", "hungry", "morning", "night",
+    "break", "focus", "rest", "hungry", "morning", "night", "plugged", "unplugged",
 ];
 pub const ROLES: &[&str] =
     &["developer", "designer", "manager", "student", "writer", "gamer", "other"];
@@ -121,6 +121,8 @@ fn default_reaction(event: &str) -> Option<(&'static str, u32, &'static str)> {
         "focus" => ("work", secs(8), "Focus for 25 min"),
         "rest" => ("dance", secs(8), "Break time!"),
         "hungry" => ("sad", secs(6), "I'm hungry"),
+        "plugged" => ("zap", secs(2), "Bzzzt!"),
+        "unplugged" => ("drained", secs(5), "Hey, my power!"),
         "morning" => ("yoga", secs(8), "Good morning! Stretch!"),
         "night" => ("nap", secs(20), "So sleepy..."),
         _ => return None,
@@ -365,7 +367,9 @@ fn count_down(pet: &mut Pet) {
         pet.act_ticks -= 1;
         if pet.act_ticks == 0 {
             // Every fight ends with a make-up hug.
-            if pet.act == "fight" {
+            if pet.act == "zap" {
+                pet.start("charged", secs(4), "Full power!");
+            } else if pet.act == "fight" {
                 pet.start("hug", secs(4), "Sorry!");
             } else {
                 pet.act = "walk";
@@ -534,6 +538,8 @@ pub struct Brain {
     next_show: u32,
     water_left: u32,
     break_left: u32,
+    /// Set when the charger goes in (true) or out, for the screen effect to pick up.
+    pub strike: Option<bool>,
     /// (focusing, ticks left)
     pub pomodoro: Option<(bool, u32)>,
 }
@@ -565,6 +571,7 @@ impl Brain {
             water_left,
             break_left,
             pomodoro: None,
+            strike: None,
         }
     }
 
@@ -666,6 +673,11 @@ impl Brain {
         }
         if matches!(event, "done" | "commit" | "pass") {
             self.store.xp += 5;
+        }
+        match event {
+            "plugged" => self.strike = Some(true),
+            "unplugged" => self.strike = Some(false),
+            _ => {}
         }
         self.say_all(act, ticks, say);
     }
@@ -980,6 +992,11 @@ impl Brain {
             if !self.climb(0, world) {
                 self.pets[0].start("sad", secs(3), "No window to climb");
             }
+            return;
+        }
+        // The dashboard can preview these without touching the charger.
+        if name == "zap" || name == "drained" {
+            self.react(if name == "zap" { "plugged" } else { "unplugged" });
             return;
         }
         if name == "special" || name == "special2" {
@@ -1574,6 +1591,18 @@ mod tests {
         brain.grab(0, true);
         assert!(brain.scene.is_none());
         assert_eq!(brain.pets[1].act, "walk");
+    }
+
+    #[test]
+    fn plugging_in_shocks_then_powers_up_and_unplugging_drains() {
+        let mut brain = brain();
+        let world = world(vec![]);
+        brain.react("plugged");
+        assert_eq!((brain.strike.take(), brain.pets[0].act, brain.pets[1].act), (Some(true), "zap", "zap"));
+        run(&mut brain, &world, secs(3));
+        assert_eq!((brain.pets[0].act, brain.pets[1].act), ("charged", "charged"));
+        brain.react("unplugged");
+        assert_eq!((brain.strike, brain.pets[0].act), (Some(false), "drained"));
     }
 
     #[test]

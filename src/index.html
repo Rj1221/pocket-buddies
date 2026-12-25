@@ -336,6 +336,26 @@
   body[data-mood="blaze"] .e-shadow { display: none; }
   body[data-kind="dragon"][data-mood="blaze"] .sp-dragon { display: inline; }
   body[data-kind="dragon"]:is([data-mood="blaze"], [data-mood="fly"]) .tail { animation: flap .5s steps(2) infinite alternate; }
+
+  /* Charger in: a shock that flashes the skeleton, then powered up. Charger out: drained. */
+  [data-mood="zap"] .p-bolts, [data-mood="zap"] .p-xray, [data-mood="charged"] .p-aura, [data-mood="charged"] .p-full,
+  [data-mood="charged"] .p-bolts, [data-mood="drained"] .p-empty { display: inline; }
+  [data-mood="zap"] .chibi { animation: shake .5s steps(4) infinite; }
+  /* Twice a second at most, so it never strobes. */
+  [data-mood="zap"] .p-xray { animation: xray 1s steps(1) infinite; }
+  [data-mood="zap"] .p-bolts { animation: shake .5s steps(2) infinite; }
+  [data-mood="charged"] .p-bolts { animation: blinkfx .7s steps(1) infinite; }
+  [data-mood="charged"] .p-aura { transform-box: fill-box; transform-origin: bottom center; animation: power .5s steps(3) infinite alternate; }
+  [data-mood="charged"] .arm-l { transform: rotate(120deg); }
+  [data-mood="charged"] .arm-r { transform: rotate(-120deg); }
+  [data-mood="drained"] #box { filter: grayscale(.6) brightness(.9); }
+  [data-mood="drained"] .chibi { transform: translateY(5px); }
+  [data-mood="drained"] .leg-l { transform: rotate(55deg); }
+  [data-mood="drained"] .leg-r { transform: rotate(-55deg); }
+  [data-mood="drained"] .head { transform-origin: 48px 64px; transform: rotate(12deg); }
+  [data-mood="drained"] .blinker { animation: blinkfx 1s steps(1) infinite; }
+  @keyframes xray { 0% { opacity: 1; } 50% { opacity: 0; } }
+  @keyframes power { from { transform: scale(.96, .92); } to { transform: scale(1.05, 1.08); } }
 </style>
 <body data-mood="walk" data-look="normal" data-dir="right" data-duo="no" data-wear="">
 <div id="say" hidden></div>
@@ -350,6 +370,7 @@
   </g>
   <g class="prop p-balloon"><path d="M67 62 Q82 44 84 18" fill="none" stroke="#c9ccd8" stroke-width="1.5"/><ellipse cx="84" cy="0" rx="15" ry="19" fill="#ff5d7a"/><path d="M84 18 l-4 6 h8 z" fill="#ff5d7a"/><ellipse cx="79" cy="-7" rx="3.5" ry="6" fill="#fff" opacity=".5"/></g>
 
+  <g class="prop p-aura"><path d="M48 -20 Q58 4 72 -6 Q72 18 96 14 Q86 36 108 48 Q88 58 100 82 Q80 78 82 100 H14 Q16 78 -4 82 Q8 58 -12 48 Q10 36 0 14 Q24 18 24 -6 Q38 4 48 -20 Z" fill="#ffd93b" opacity=".75"/><path d="M48 -2 Q58 18 72 14 Q72 34 88 40 Q76 54 86 78 Q70 78 68 98 H28 Q26 78 10 78 Q20 54 8 40 Q24 34 24 14 Q38 18 48 -2 Z" fill="#fff4a8" opacity=".85"/></g>
   <g id="passenger" class="duo" transform="translate(-31 -1)"></g>
 
   <g id="buddy" data-skin="boy">
@@ -457,6 +478,10 @@
     <g class="prop p-stick"><path d="M62 84 L106 46" stroke="#9a6a3a" stroke-width="4.5" stroke-linecap="round"/><path d="M101 42 L120 32 L111 52 Z" fill="#dfe3ee" stroke="#6b7280" stroke-width="1.4" stroke-linejoin="round"/><path d="M99 48 l8 6" stroke="#ff5d5d" stroke-width="4" stroke-linecap="round"/></g>
     <g class="prop p-tangled" fill="none" stroke="#ff7aa2" stroke-width="2.6" stroke-linecap="round"><path d="M22 66 Q48 80 76 64 M20 74 Q50 62 78 80 M24 84 Q46 96 74 82 M30 60 Q56 94 72 90 M70 60 Q38 92 26 90"/><circle cx="84" cy="90" r="7" fill="#ff7aa2"/></g>
     <g class="prop p-splat" fill="#ff9fc4" stroke="#c2567f" stroke-width="1.2"><path d="M26 30 q10 -12 18 -2 q12 -8 14 4 q14 0 8 12 q6 10 -8 10 q-4 12 -14 3 q-14 8 -15 -6 q-13 -3 -5 -12 q-6 -7 2 -9 Z"/><circle cx="74" cy="58" r="4"/><circle cx="20" cy="60" r="3"/><circle cx="66" cy="70" r="2.5"/></g>
+    <g class="prop p-xray"><g fill="#1c2352"><ellipse cx="48" cy="40" rx="30" ry="26"/><ellipse cx="48" cy="75" rx="21" ry="17"/><rect x="36" y="82" width="10" height="14" rx="5"/><rect x="50" y="82" width="10" height="14" rx="5"/></g><g fill="#eef6ff"><path d="M30 40 C30 22 66 22 66 40 C66 50 60 52 58 54 V61 H38 V54 C36 52 30 50 30 40 Z"/></g><g fill="#1c2352"><ellipse cx="39" cy="42" rx="6" ry="7"/><ellipse cx="57" cy="42" rx="6" ry="7"/><path d="M48 47 l-3 6 h6 Z"/><path d="M42 56 v5 M48 56 v5 M54 56 v5" stroke="#1c2352" stroke-width="1.6"/></g><g stroke="#eef6ff" stroke-width="3" stroke-linecap="round" fill="none"><path d="M48 62 V86 M38 68 Q48 64 58 68 M37 75 Q48 71 59 75 M39 82 Q48 78 57 82 M41 88 L40 95 M55 88 L56 95"/></g></g>
+    <g class="prop p-bolts" fill="#ffe34d" stroke="#e08a00" stroke-width="1.4" stroke-linejoin="round"><path d="M6 2 L18 20 L11 21 L20 40 L0 17 L8 16 Z"/><path d="M88 6 L104 -6 L98 10 L110 10 L84 34 L93 16 L83 17 Z"/><path d="M-12 52 L4 56 L0 61 L14 72 L-8 66 L-4 61 Z"/><path d="M110 56 L94 62 L99 66 L86 80 L108 70 L103 66 Z"/></g>
+    <g class="prop p-full"><rect x="36" y="-32" width="24" height="12" rx="3" fill="#fff" stroke="#2f7d32" stroke-width="2"/><rect x="60" y="-29" width="3" height="6" fill="#2f7d32"/><path d="M39 -29 h5 v6 h-5 Z M46 -29 h5 v6 h-5 Z M53 -29 h5 v6 h-5 Z" fill="#45c35a"/></g>
+    <g class="prop p-empty"><rect x="36" y="-20" width="24" height="12" rx="3" fill="#fff" stroke="#c62828" stroke-width="2"/><rect x="60" y="-17" width="3" height="6" fill="#c62828"/><rect class="blinker" x="39" y="-17" width="5" height="6" fill="#e53935"/></g>
   <g class="prop p-mic"><rect x="61" y="62" width="4" height="14" rx="2" fill="#9ea3b5" transform="rotate(-35 63 69)"/><circle cx="58" cy="62" r="5.5" fill="#444"/></g>
 </g>
 
@@ -484,11 +509,13 @@
     swing: 'happy', skate: 'happy', balloon: 'happy', wave: 'happy', hug: 'happy', highfive: 'happy', sing: 'sing',
     roll: 'happy', bamboo: 'happy', nap: 'closed', guitar: 'sing', kite: 'happy', football: 'happy', yoga: 'happy', coffee: 'happy', bubbles: 'sing', cake: 'happy',
     singed: 'shock', splat: 'shock', tangled: 'sad', flee: 'shock', hunt: 'angry', fly: 'happy', blaze: 'scream',
+    zap: 'scream', charged: 'happy', drained: 'sad',
     sleep: 'closed', read: 'normal', fight: 'angry', held: 'angry', scared: 'shock', alert: 'shock',
     falling: 'scream', bonk: 'scream', dizzy: 'spiral', sad: 'sad',
   };
   const SPECIAL_FACES = { dragon: 'scream', panda: 'angry', redpanda: 'angry', fox: 'normal', boy: 'angry', neutral: 'normal', bunnykid: 'closed', koala: 'closed' };
   const TUNES = {
+    zap: [180, 900, 160, 1100, 140], charged: [392, 523, 659, 784, 1046], drained: [440, 330, 220, 150],
     special: [392, 523, 659, 784], singed: [200, 150, 110],
     sing: [523, 523, 784, 784, 880, 880, 784, 698, 698, 659, 659, 587, 587, 523], cheer: [523, 659, 784],
     love: [659, 880], hug: [523, 659], dance: [440, 554, 659, 554], sad: [330, 262], alert: [880, 880],

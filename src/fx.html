@@ -5,12 +5,44 @@
   .flash { position: fixed; inset: 0; background: #fff; animation: fade .7s ease-out forwards; }
   .ring { position: fixed; width: 80px; height: 80px; margin: -40px 0 0 -40px; border: 6px solid #9fd8ff; border-radius: 50%; animation: grow .7s ease-out forwards; }
   .icon { position: fixed; left: 50%; top: 42%; font: 140px -apple-system, sans-serif; color: #fff; text-shadow: 0 2px 16px #0008; transform: translate(-50%, -50%); animation: turn .7s ease-in-out forwards; }
+  svg.bolts { position: fixed; inset: 0; width: 100%; height: 100%; animation: strike .75s ease-out forwards; }
+  .dim { position: fixed; inset: 0; background: radial-gradient(circle, transparent 35%, #000a 100%); animation: strike .75s ease-out forwards; }
+  .plug { position: fixed; font-size: 56px; transform: translate(-50%, -50%); animation: unplug .75s ease-in forwards; }
+  @keyframes strike { 0% { opacity: 0; } 12% { opacity: 1; } 60% { opacity: .85; } 100% { opacity: 0; } }
+  @keyframes unplug { to { transform: translate(-50%, 90%) rotate(25deg); opacity: 0; } }
   @keyframes fade { from { opacity: .28; } to { opacity: 0; } }
   @keyframes grow { to { transform: scale(22); opacity: 0; } }
   @keyframes turn { from { transform: translate(-50%, -50%) rotate(0); opacity: .9; } to { transform: translate(-50%, -50%) rotate(360deg); opacity: 0; } }
 </style>
 <body>
 <script>
+  /* A jagged path from one point to another. */
+  function bolt([x1, y1], [x2, y2]) {
+    const steps = 9;
+    let path = `M${x1} ${y1}`;
+    for (let i = 1; i < steps; i += 1) {
+      const jitter = (i % 2 ? 1 : -1) * (14 + Math.random() * 26);
+      const length = Math.hypot(x2 - x1, y2 - y1) || 1;
+      const x = x1 + (x2 - x1) * i / steps - (y2 - y1) / length * jitter;
+      const y = y1 + (y2 - y1) * i / steps + (x2 - x1) / length * jitter;
+      path += ` L${x} ${y}`;
+    }
+    path += ` L${x2} ${y2}`;
+    return `<path d="${path}" fill="none" stroke="#7fd4ff" stroke-width="12" opacity=".45" stroke-linejoin="round"/>`
+      + `<path d="${path}" fill="none" stroke="#fff6a8" stroke-width="4" stroke-linejoin="round"/>`;
+  }
+
+  // One soft strike when the charger goes in; a dim edge and a falling plug when it comes out.
+  function charger(plugged, points) {
+    if (plugged) {
+      let paths = points.map(([x, y]) => bolt([x + (Math.random() - .5) * 260, 0], [x, y])).join('');
+      if (points.length > 1) paths += bolt(points[0], points[1]);
+      document.body.innerHTML = `<svg class="bolts">${paths}</svg>`;
+    } else {
+      document.body.innerHTML = '<div class="dim"></div>' + points.map(([x, y]) => `<div class="plug" style="left:${x}px;top:${y - 70}px">&#128268;</div>`).join('');
+    }
+  }
+
   function pulse(x, y) {
     document.body.innerHTML = '<div class="flash"></div><div class="ring"></div><div class="icon">&#10227;</div>';
     const ring = document.querySelector('.ring');
