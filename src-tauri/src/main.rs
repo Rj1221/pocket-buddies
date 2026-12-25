@@ -315,8 +315,8 @@ fn action(name: String, app: AppHandle) {
     do_action(&app, &name);
 }
 
-/// A soft screen-wide ripple. The window ignores the mouse and Rust always closes it.
-fn shake_screen(app: &AppHandle, x: f64, y: f64) {
+/// A short screen-wide effect. The window ignores the mouse and Rust always closes it.
+fn screen_effect(app: &AppHandle, script: String) {
     let Some(overlay) = app.get_webview_window("fx") else {
         return;
     };
@@ -325,7 +325,7 @@ fn shake_screen(app: &AppHandle, x: f64, y: f64) {
         eprintln!("refresh effect skipped, click-through failed: {error}");
         return;
     }
-    let _ = overlay.eval(format!("pulse({x:.0},{y:.0})"));
+    let _ = overlay.eval(script);
     let _ = overlay.show();
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(800));
@@ -364,6 +364,7 @@ fn animate(app: AppHandle) {
     let mut placed = [(f64::NAN, f64::NAN, f64::NAN); 2];
     let mut mouse = (-1.0, -1.0);
     let (mut busy, mut low) = (false, false);
+    let mut powered = platform::plugged_in();
     let scale = app.state::<Mutex<Shared>>().lock().unwrap().screen.scale;
 
     for tick in 0u64.. {
@@ -380,6 +381,7 @@ fn animate(app: AppHandle) {
         let battery = (tick % 4000 == 100).then(platform::battery_low);
         let mut moves = Vec::new();
         let mut crashes = Vec::new();
+        let mut lightning = None;
         {
             let shared = app.state::<Mutex<Shared>>();
             let mut shared = shared.lock().unwrap();
@@ -432,6 +434,15 @@ fn animate(app: AppHandle) {
                 save_store(&shared.brain.store);
             }
 
+            if tick % 33 == 0 {
+                let now_powered = platform::plugged_in();
+                if now_powered != powered {
+                    eprintln!("charger {}", if now_powered { "plugged in" } else { "pulled out" });
+                    shared.brain.react(if now_powered { "plugged" } else { "unplugged" });
+                    powered = now_powered;
+                }
+            }
+
             let rects = seen.iter().map(|(_, rect)| *rect).collect();
             let hidden = shared.hidden;
             for index in shared.brain.tick(&world(screen, rects, cursor.0)) {
@@ -444,6 +455,16 @@ fn animate(app: AppHandle) {
 
             let size = shared.brain.store.settings.size;
             let count = shared.brain.pet_count();
+            if let Some(plugged) = shared.brain.strike.take() {
+                if !hidden && shared.brain.store.settings.refresh_effect {
+                    // The bolts aim at the middle of each buddy.
+                    let points: Vec<[f64; 2]> = shared.brain.pets[..count]
+                        .iter()
+                        .map(|pet| [pet.x + size / 2.0, pet.y + size / 2.0])
+                        .collect();
+                    lightning = Some(format!("charger({plugged},{})", json!(points)));
+                }
+            }
             let riding = shared.brain.riding;
             let unlocked = shared.brain.unlocked();
             for index in 0..LABELS.len() {
@@ -526,7 +547,10 @@ fn animate(app: AppHandle) {
             }
         }
         for (x, y) in crashes {
-            shake_screen(&app, x, y);
+            screen_effect(&app, format!("pulse({x:.0},{y:.0})"));
+        }
+        if let Some(script) = lightning {
+            screen_effect(&app, script);
         }
         thread::sleep(Duration::from_millis(TICK_MS));
     }

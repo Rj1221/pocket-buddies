@@ -13,6 +13,17 @@ mod mac {
     };
     use core_graphics::{geometry::CGRect, window::*};
 
+    #[link(name = "IOKit", kind = "framework")]
+    extern "C" {
+        fn IOPSGetTimeRemainingEstimate() -> f64;
+    }
+
+    /// Cheap enough to ask every second, unlike starting pmset.
+    pub fn plugged_in() -> bool {
+        // -2 means "unlimited", which is what a Mac on mains power reports.
+        unsafe { IOPSGetTimeRemainingEstimate() == -2.0 }
+    }
+
     extern "C" {
         fn CGEventSourceSecondsSinceLastEventType(state: i32, event_type: u32) -> f64;
         fn getloadavg(averages: *mut f64, count: i32) -> i32;
@@ -189,6 +200,12 @@ mod win {
         }
     }
 
+    pub fn plugged_in() -> bool {
+        let mut status: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+        let read = unsafe { GetSystemPowerStatus(&mut status) } != 0;
+        !read || status.ACLineStatus != 0
+    }
+
     // No load average on Windows, so the "hot" reaction stays off there.
     pub fn cpu_busy() -> bool {
         false
@@ -222,6 +239,19 @@ mod other {
     pub fn battery_low() -> bool {
         false
     }
+    pub fn plugged_in() -> bool {
+        true
+    }
 }
 #[cfg(not(any(target_os = "macos", windows)))]
 pub use other::*;
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    #[test]
+    fn plugged_in_agrees_with_pmset() {
+        let output = std::process::Command::new("/usr/bin/pmset").args(["-g", "batt"]).output().unwrap();
+        let on_mains = String::from_utf8_lossy(&output.stdout).contains("'AC Power'");
+        assert_eq!(super::plugged_in(), on_mains);
+    }
+}

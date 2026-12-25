@@ -8,7 +8,8 @@ together, swing, sing, squabble and hug it out, and they cheer you on while you 
 - **Play:** dance, sing, stunts, bike, car, swing, skateboard, balloon, reading, rolling, bamboo,
   guitar, kite, umbrella, fishing, football, yoga, coffee, bubbles, cake, high five, hug, fight
   (which always ends in a hug), and a "bonk!" when they walk into each other
-- **React:** pick one up, lift it high, drop it. A big fall ripples the whole screen
+- **React:** pick one up, lift it high, drop it. A big fall ripples the whole screen. Plug the
+  charger in and lightning strikes; pull it out and they run flat
 - **Ride together:** one starts pedalling, the other runs over and hops on
 - **Help:** water and break reminders, meeting reminders, focus timer, to-do list, daily missions
 - **Grow:** feed them, earn XP, unlock a hat, glasses, a cape and a crown
@@ -42,7 +43,7 @@ Only use pictures you have the right to use.
 ## Privacy
 
 The app reads the names and positions of open app windows (never their titles or contents), how long
-you have been idle, and your battery level. It needs no keyboard or screen-recording access, and it
+you have been idle, your battery level and whether the charger is plugged in. It needs no keyboard or screen-recording access, and it
 sends nothing over the network. Your settings and notes stay in `~/.desktop-pet/`.
 
 ## Optional: react to Claude Code (macOS and Linux)
