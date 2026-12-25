@@ -1,0 +1,394 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; --card: #8881; --line: #8884; --accent: #6d5dfc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px -apple-system, "Segoe UI", sans-serif; display: flex; height: 100vh; }
+  nav { width: 160px; padding: 14px 10px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+  nav h1 { font-size: 15px; margin: 0 6px 12px; }
+  nav button { text-align: left; border: 0; background: none; color: inherit; padding: 8px 10px; border-radius: 8px; font: inherit; cursor: pointer; }
+  nav button.on { background: var(--accent); color: #fff; }
+  nav .push { margin-top: auto; }
+  main { flex: 1; overflow-y: auto; padding: 18px 22px; }
+  section { display: none; }
+  section.on { display: block; }
+  h2 { margin: 0 0 12px; font-size: 18px; }
+  h3 { margin: 18px 0 8px; font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
+  input[type=text], input[type=number], input[type=time], select { font: inherit; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: inherit; }
+  input[type=range] { width: 220px; }
+  button.act { font: inherit; padding: 7px 13px; margin: 3px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  button.main { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .field { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; }
+  .chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .chips button { font: inherit; font-size: 13px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  .chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+  .row .grow { flex: 1; min-width: 0; }
+  .done span { text-decoration: line-through; opacity: .5; }
+  .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .buddies { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .preview { width: 190px; height: 190px; border: 0; display: block; margin: 0 auto; pointer-events: none; color-scheme: normal; }
+  small { opacity: .65; }
+  #welcome { position: fixed; inset: 0; background: Canvas; z-index: 5; overflow-y: auto; padding: 24px 32px; display: none; }
+  #welcome.on { display: block; }
+</style>
+<body>
+<nav>
+  <h1>🐾 Pocket Buddies</h1>
+  <button data-tab="home" class="on">Home</button>
+  <button data-tab="buddies">Buddies</button>
+  <button data-tab="play">Play</button>
+  <button data-tab="work">Productivity</button>
+  <button data-tab="rules">Rules</button>
+  <button data-tab="settings">Settings</button>
+  <button class="push" data-action="toggle">Hide / show</button>
+  <button data-action="quit">Quit</button>
+</nav>
+<main>
+  <section id="home" class="on">
+    <h2 id="hello">Hello!</h2>
+    <div class="card">
+      <div class="row"><b id="level" class="grow"></b><span id="timer"></span></div>
+      <div>XP to next level</div><div class="bar"><i id="xp-bar"></i></div>
+      <div style="margin-top:8px">Tummy</div><div class="bar"><i id="food-bar"></i></div>
+      <div style="margin-top:10px">
+        <button class="act" data-action="feed">🍙 Feed</button>
+        <button class="act" data-action="water">💧 I drank water</button>
+        <button class="act" data-action="pomodoro">⏱️ Start / stop focus timer</button>
+      </div>
+    </div>
+    <h3>Today's missions <small>(+30 XP each)</small></h3>
+    <div id="missions"></div>
+    <small>Right-click a buddy to open this window again. Ctrl+Alt+P hides them for meetings.</small>
+  </section>
+
+  <section id="buddies">
+    <h2>Your buddies</h2>
+    <div class="buddies">
+      <div class="card"><iframe class="preview" id="preview-0" src="index.html"></iframe><label>Name <input type="text" id="name-0" maxlength="16"></label><div class="field">Look <div class="chips" id="skin-0"></div></div></div>
+      <div class="card"><iframe class="preview" id="preview-1" src="index.html"></iframe><label>Name <input type="text" id="name-1" maxlength="16"></label><div class="field">Look <div class="chips" id="skin-1"></div></div></div>
+    </div>
+    <div class="card">
+      <label>Two buddies <input type="checkbox" id="two_pets"></label>
+      <label>Size <input type="range" id="size" min="96" max="256" step="8"></label>
+      <label>Speed <input type="range" id="speed" min="0.25" max="3" step="0.25"></label>
+      <label>Dragon flying height <input type="range" id="flight_height" min="0.3" max="6" step="0.1"></label>
+    </div>
+    <h3>Outfits <small>(level up to unlock)</small></h3>
+    <div class="card" id="wear"></div>
+    <h3>Make your own buddy</h3>
+    <div class="card">
+      <div class="row"><input type="text" id="new-name" class="grow" placeholder="Name (letters and numbers)"><input type="file" id="new-file" accept="image/png,image/gif,image/webp,image/jpeg"></div>
+      <button class="act" id="new-save">Add my picture</button> <small id="new-result"></small>
+    </div>
+  </section>
+
+  <section id="play">
+    <h2>Play</h2>
+    <h3>Signature move: whose turn?</h3>
+    <div id="moves"></div>
+    <button class="act main" data-action="play_all">▶ Play everything, one by one</button>
+    <button class="act" data-action="surprise">🎲 Surprise me</button>
+    <p><small>Each character has its own story: a dragon breathes fire and gives chase, a boy grabs a toy spear, a fox floats its friend...</small></p>
+    <h3>Together</h3><div id="duos"></div>
+    <h3>Tricks</h3><div id="tricks"></div>
+  </section>
+
+  <section id="work">
+    <h2>Productivity</h2>
+    <h3>To-do and quick notes</h3>
+    <div class="card">
+      <div class="row"><input type="text" id="todo-text" class="grow" placeholder="New task or note"><button class="act" id="todo-add">Add</button></div>
+      <div id="todos"></div>
+    </div>
+    <h3>Meeting reminders <small>(5 minutes before, and on time)</small></h3>
+    <div class="card">
+      <div class="row"><input type="time" id="meeting-time"><input type="text" id="meeting-text" class="grow" placeholder="What is it?"><button class="act" id="meeting-add">Add</button></div>
+      <div id="meetings"></div>
+    </div>
+    <h3>Health reminders <small>(minutes, 0 = off)</small></h3>
+    <div class="card">
+      <label>Drink water every <input type="number" id="water_minutes" min="0" max="600"></label>
+      <label>Take a break every <input type="number" id="break_minutes" min="0" max="600"></label>
+    </div>
+  </section>
+
+  <section id="rules">
+    <h2>Rules: when this happens, do that</h2>
+    <div class="card">
+      <div class="field">When <div class="chips" id="rule-event"></div></div>
+      <div class="field">Do <div class="chips" id="rule-act"></div></div>
+      <div class="row"><input type="text" id="rule-say" class="grow" placeholder="and say..."><button class="act" id="rule-add">Add</button></div>
+      <div id="rule-list"></div>
+    </div>
+  </section>
+
+  <section id="settings">
+    <h2>Settings</h2>
+    <div class="card">
+      <label>Your name <input type="text" id="user_name" maxlength="24"></label>
+      <div class="field">What do you do? <div class="chips" id="role"></div></div>
+      <label>Buddies entertain themselves <input type="checkbox" id="entertain"></label>
+      <div class="field">How often <div class="chips" id="pace"></div></div>
+      <label>Sound <input type="checkbox" id="sound"></label>
+      <label>Screen ripple on a big fall <input type="checkbox" id="refresh_effect"></label>
+      <label>Fall height that counts as big <input type="range" id="big_drop" min="150" max="700" step="50"></label>
+    </div>
+    <small>Pocket Buddies reads app window names and positions, how long you have been idle, and the battery level. Nothing leaves your computer.</small>
+  </section>
+</main>
+
+<div id="welcome">
+  <h2>Welcome! Let's set up your buddies 👋</h2>
+  <div class="card">
+    <label>Your name <input type="text" id="w-name" maxlength="24" placeholder="Optional"></label>
+    <div class="field">What do you do? <div class="chips" id="w-role"></div></div>
+    <div class="field">First buddy <div class="chips" id="w-skin-0"></div></div>
+    <div class="field">Second buddy <div class="chips" id="w-skin-1"></div></div>
+    <label>Two buddies <input type="checkbox" id="w-two" checked></label>
+    <label>Sound and songs <input type="checkbox" id="w-sound"></label>
+  </div>
+  <button class="act main" id="w-start">Start</button>
+  <p><small>Your role picks which apps your buddies react to and which daily mission you get. You can change everything later.</small></p>
+</div>
+
+<script>
+  const invoke = window.__TAURI__ ? window.__TAURI__.core.invoke : async () => null;
+  const $ = (id) => document.getElementById(id);
+  const NUMBERS = ['size', 'speed', 'flight_height', 'big_drop', 'water_minutes', 'break_minutes'];
+  const CHECKS = ['two_pets', 'entertain', 'sound', 'refresh_effect'];
+  const WEAR = { hat: 2, glasses: 3, cape: 4, crown: 6 };
+  const LABELS = { boy: 'Boy', girl: 'Girl', neutral: 'Neutral', cat: 'Cat', panda: 'Panda', calico: 'Calico cat', redpanda: 'Red panda', pandakid: 'Panda hoodie kid', bunnykid: 'Bunny hoodie kid', calm: 'Calm', normal: 'Normal', party: 'Party', special: '✨ Signature move' };
+  let state;
+  let settings;
+  let todos = [];
+
+  function element(tag, text, onclick) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (onclick) node.onclick = onclick;
+    return node;
+  }
+  const pretty = (value) => LABELS[value] || value.replace('custom:', 'Mine: ').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  /* Buttons stand in for dropdowns, whose popup did not open reliably in this background app. Each
+  group has a value and an onchange, so the rest of the page treats it like a dropdown. */
+  const mark = (group) => [...group.children].forEach((chip) => chip.classList.toggle('on', chip.dataset.value === group.dataset.value));
+  document.querySelectorAll('.chips').forEach((group) => Object.defineProperty(group, 'value', {
+    get: () => group.dataset.value,
+    set: (value) => { group.dataset.value = value; mark(group); },
+  }));
+  function options(id, values, chosen) {
+    const group = $(id);
+    group.replaceChildren(...values.map((value) => {
+      const chip = element('button', pretty(value), () => { group.value = value; if (group.onchange) group.onchange(); });
+      chip.dataset.value = value;
+      return chip;
+    }));
+    group.value = chosen === undefined ? values[0] : chosen;
+  }
+  const saveSettings = () => invoke('save_settings', { settings });
+  const saveTodos = () => invoke('save_todos', { todos });
+
+  function listRow(text, remove) {
+    const row = element('div', '');
+    row.className = 'row';
+    const label = element('span', text);
+    label.className = 'grow';
+    row.append(label, element('button', '✕', remove));
+    return row;
+  }
+
+  function drawTodos() {
+    $('todos').replaceChildren(...todos.map((todo, index) => {
+      const row = listRow(todo.text, () => { todos.splice(index, 1); saveTodos(); drawTodos(); });
+      if (todo.done) row.classList.add('done');
+      const tick = document.createElement('input');
+      tick.type = 'checkbox';
+      tick.checked = todo.done;
+      tick.onchange = () => { todo.done = tick.checked; saveTodos(); drawTodos(); };
+      row.prepend(tick);
+      return row;
+    }));
+  }
+
+  function drawLists() {
+    $('rule-list').replaceChildren(...settings.rules.map((rule, index) => listRow(
+      `${pretty(rule.event)} → ${pretty(rule.act)} "${rule.say}"`,
+      () => { settings.rules.splice(index, 1); saveSettings(); drawLists(); },
+    )));
+    $('meetings').replaceChildren(...settings.meetings.map((meeting, index) => listRow(
+      `${meeting.time}  ${meeting.text}`,
+      () => { settings.meetings.splice(index, 1); saveSettings(); drawLists(); },
+    )));
+  }
+
+  // One button per buddy, named after its character, so you can choose whose story to watch.
+  function drawMoves() {
+    const count = settings.two_pets ? 2 : 1;
+    $('moves').replaceChildren(...['special', 'special2'].slice(0, count).map((name, index) => {
+      const button = element('button', `✨ ${pretty(settings.skins[index])}'s move (${settings.names[index]})`, () => invoke('action', { name }));
+      button.className = 'act main';
+      return button;
+    }));
+  }
+
+  function drawPreviews() {
+    drawMoves();
+    for (const index of [0, 1]) {
+      const frame = $(`preview-${index}`).contentWindow;
+      if (frame && frame.render) frame.render({ act: index ? 'wave' : 'dance', dir: 'right', say: settings.names[index], wear: settings.wear, skin: settings.skins[index], rider: null, sound: false }, null);
+    }
+  }
+
+  function drawStatus() {
+    $('hello').textContent = settings.user_name ? `Hello, ${settings.user_name}!` : 'Hello!';
+    $('level').textContent = `Level ${state.level} · ${state.store.xp} XP`;
+    $('timer').textContent = state.pomodoro ? `${state.pomodoro.focusing ? 'Focus' : 'Break'}: ${state.pomodoro.minutes} min left` : '';
+    $('xp-bar').style.width = `${(state.store.xp % 50) * 2}%`;
+    $('food-bar').style.width = `${100 - state.store.hunger}%`;
+    $('missions').replaceChildren(...state.missions.map((mission) => {
+      const card = element('div', '');
+      card.className = 'card row';
+      const text = element('span', `${mission.have >= mission.need ? '✅' : '⬜'} ${mission.text}`);
+      text.className = 'grow';
+      card.append(text, element('small', `${mission.have}/${mission.need}`));
+      return card;
+    }));
+    $('wear').replaceChildren(...Object.entries(WEAR).map(([item, level]) => {
+      const unlocked = state.unlocked.includes(item);
+      const label = element('label', unlocked ? pretty(item) : `🔒 ${pretty(item)} (level ${level})`);
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.disabled = !unlocked;
+      box.checked = settings.wear.includes(item);
+      box.onchange = () => {
+        settings.wear = box.checked ? [...settings.wear, item] : settings.wear.filter((other) => other !== item);
+        saveSettings();
+        drawPreviews();
+      };
+      label.append(box);
+      return label;
+    }));
+  }
+
+  function fill() {
+    for (const index of [0, 1]) {
+      options(`skin-${index}`, state.skins, settings.skins[index]);
+      options(`w-skin-${index}`, state.skins, settings.skins[index]);
+      $(`name-${index}`).value = settings.names[index];
+    }
+    options('role', state.roles, settings.role);
+    options('w-role', state.roles, settings.role);
+    options('pace', ['calm', 'normal', 'party'], settings.pace);
+    options('rule-event', state.events);
+    options('rule-act', state.acts);
+    for (const id of NUMBERS) $(id).value = settings[id];
+    for (const id of CHECKS) $(id).checked = settings[id];
+    $('user_name').value = settings.user_name;
+    $('w-name').value = settings.user_name;
+    const buttons = (id, names) => $(id).replaceChildren(...names.map((name) => {
+      const button = element('button', pretty(name), () => invoke('action', { name }));
+      button.className = 'act';
+      return button;
+    }));
+    buttons('duos', [...state.duos, 'dance', 'sing', 'bike', 'car', 'swing']);
+    buttons('tricks', [...state.acts.filter((act) => !['walk', 'dance', 'sing', 'special'].includes(act)), 'climb']);
+    drawMoves();
+    $('welcome').classList.toggle('on', !settings.onboarded);
+    drawStatus();
+    drawTodos();
+    drawLists();
+    drawPreviews();
+  }
+
+  async function load() {
+    state = await invoke('get_state');
+    if (!state) return;
+    settings = state.store.settings;
+    todos = state.store.todos;
+    fill();
+  }
+
+  document.querySelectorAll('[data-tab]').forEach((button) => {
+    button.onclick = () => {
+      document.querySelectorAll('[data-tab], section').forEach((node) => node.classList.remove('on'));
+      button.classList.add('on');
+      $(button.dataset.tab).classList.add('on');
+      if (settings) drawPreviews();
+    };
+  });
+  document.querySelectorAll('[data-action]').forEach((button) => { button.onclick = () => invoke('action', { name: button.dataset.action }); });
+  for (const id of NUMBERS) $(id).onchange = () => { const value = Math.max(0, Number($(id).value)); settings[id] = id.endsWith('_minutes') ? Math.round(value) : value; saveSettings(); };
+  for (const id of CHECKS) $(id).onchange = () => { settings[id] = $(id).checked; saveSettings(); };
+  $('pace').onchange = () => { settings.pace = $('pace').value; saveSettings(); };
+  $('user_name').onchange = () => { settings.user_name = $('user_name').value.trim(); saveSettings(); drawStatus(); };
+  $('role').onchange = async () => { settings.role = $('role').value; await saveSettings(); load(); };
+  for (const index of [0, 1]) {
+    $(`skin-${index}`).onchange = () => { settings.skins[index] = $(`skin-${index}`).value; saveSettings(); drawPreviews(); };
+    $(`name-${index}`).onchange = () => { settings.names[index] = $(`name-${index}`).value.trim(); saveSettings(); drawPreviews(); };
+    $(`preview-${index}`).onload = () => { if (settings) drawPreviews(); };
+  }
+  $('w-start').onclick = async () => {
+    Object.assign(settings, {
+      onboarded: true, user_name: $('w-name').value.trim(), role: $('w-role').value,
+      skins: [$('w-skin-0').value, $('w-skin-1').value], two_pets: $('w-two').checked, sound: $('w-sound').checked,
+    });
+    await saveSettings();
+    load();
+  };
+  $('todo-add').onclick = () => {
+    const text = $('todo-text').value.trim();
+    if (!text) return;
+    todos.push({ text, done: false });
+    $('todo-text').value = '';
+    saveTodos();
+    drawTodos();
+  };
+  $('todo-text').onkeydown = (event) => { if (event.key === 'Enter') $('todo-add').click(); };
+  $('meeting-add').onclick = () => {
+    const time = $('meeting-time').value;
+    if (!time) return;
+    settings.meetings.push({ time, text: $('meeting-text').value.trim() || 'Meeting' });
+    $('meeting-text').value = '';
+    saveSettings();
+    drawLists();
+  };
+  $('rule-add').onclick = () => {
+    const rule = { event: $('rule-event').value, act: $('rule-act').value, say: $('rule-say').value.trim() };
+    settings.rules = [...settings.rules.filter((other) => other.event !== rule.event), rule];
+    saveSettings();
+    drawLists();
+  };
+  $('new-save').onclick = () => {
+    const file = $('new-file').files[0];
+    const name = $('new-name').value.trim();
+    if (!file || !name) { $('new-result').textContent = 'Choose a name and a picture.'; return; }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        await invoke('save_character', { name, dataUrl: reader.result });
+        $('new-result').textContent = 'Added. Pick it from "Look".';
+        load();
+      } catch (error) {
+        $('new-result').textContent = String(error);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Level, missions and the timer move on their own; form fields are left alone.
+  setInterval(async () => {
+    if (document.hidden) return;
+    const next = await invoke('get_state');
+    if (!next) return;
+    if (!settings) return load();
+    state = next;
+    state.store.settings = settings;
+    drawStatus();
+  }, 3000);
+  load();
+</script>
+</body>
