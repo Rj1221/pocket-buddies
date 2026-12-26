@@ -267,7 +267,7 @@ fn style(skin: &str) -> Style {
     let s = |bounce, weight, flying, landed, mark, boast| Style { bounce, weight, flying, landed, mark, boast };
     match skin {
         "dragon" => s(0.4, 0.35, ("fly", "Too easy, I fly!"), ("cheer", "Again!"), "scorch", "Hot delivery!"),
-        "panda" => s(0.7, 1.0, ("roll", "Roly poly!"), ("dizzy", "Everything spins"), "cake", "Cake attack!"),
+        "panda" => s(0.7, 1.0, ("roll", "Roly poly!"), ("dizzy", "Everything spins"), "bamboo", "Bamboo forest!"),
         "cat" => s(0.0, 1.0, ("stunt", "Meow!"), ("sit", "Cats land on feet"), "paws", "Paws everywhere!"),
         "calico" => s(0.4, 1.0, ("stunt", "Lucky toss!"), ("cheer", "Nailed it!"), "coins", "Coin rain!"),
         "bunny" => s(0.75, 0.8, ("jump", "Boing!"), ("dance", "Boing boing!"), "carrots", "Carrot storm!"),

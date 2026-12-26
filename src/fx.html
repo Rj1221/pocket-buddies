@@ -60,7 +60,14 @@
 
   // One shape per character, so no two messes look alike.
   const MARKS = {
-    cake: splat('#fff3d6', '🎂'),
+    // A bamboo grove shoots up from the bottom.
+    bamboo: (w, h) => some(14, (i) => {
+      const x = w * (i + 0.5) / 14 + between(-25, 25);
+      const tall = between(h * 0.2, h * 0.6);
+      return `<rect x="${x - 11}" y="${h - tall}" width="22" height="${tall}" rx="6" fill="#86d35f" stroke="#2f6b2a" stroke-width="3"/>`
+        + some(Math.floor(tall / 80), (j) => `<path d="M${x - 14} ${h - (j + 1) * 80} h28" stroke="#2f6b2a" stroke-width="5" stroke-linecap="round"/>`)
+        + `<path d="M${x + 10} ${h - tall + 20} q34 -26 58 -12 q-22 26 -58 12 M${x - 10} ${h - tall + 60} q-34 -26 -58 -12 q22 26 58 12" fill="#5cb85c" stroke="#2f6b2a" stroke-width="2"/>`;
+    }),
     // Honey runs down from the whole top edge.
     honey: (w) => `<rect width="${w}" height="34" fill="#f5a623"/>`
       + some(26, (i) => {
