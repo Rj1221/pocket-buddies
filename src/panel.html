@@ -32,6 +32,13 @@
   .buddies { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .preview { width: 190px; height: 190px; border: 0; display: block; margin: 0 auto; pointer-events: none; color-scheme: normal; }
   small { opacity: .65; }
+  .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
+  .items button { font: inherit; font-size: 11px; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  .items button b { display: block; font-size: 30px; }
+  .items button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .items button:disabled { opacity: .45; cursor: default; }
+  .items button.rare { background: #3b82f61f; }
+  .items button.legendary { background: #f5b30133; }
   #welcome { position: fixed; inset: 0; background: Canvas; z-index: 5; overflow-y: auto; padding: 24px 32px; display: none; }
   #welcome.on { display: block; }
 </style>
@@ -41,6 +48,7 @@
   <button data-tab="home" class="on">Home</button>
   <button data-tab="buddies">Buddies</button>
   <button data-tab="play">Play</button>
+  <button data-tab="album">Album</button>
   <button data-tab="work">Productivity</button>
   <button data-tab="rules">Rules</button>
   <button data-tab="settings">Settings</button>
@@ -96,6 +104,12 @@
     <p><small>Each character has its own story: a dragon breathes fire and gives chase, a boy grabs a toy spear, a fox floats its friend...</small></p>
     <h3>Together</h3><div id="duos"></div>
     <h3>Tricks</h3><div id="tricks"></div>
+  </section>
+
+  <section id="album">
+    <h2>Album <small id="album-count"></small></h2>
+    <p><small>A gift parachutes in up to twice a day. Click the buddy holding it. Click an item here to wear it.</small></p>
+    <div class="items" id="items"></div>
   </section>
 
   <section id="work">
@@ -245,8 +259,26 @@
     }
   }
 
+  function drawAlbum() {
+    const found = state.store.album;
+    $('album-count').textContent = `${Object.keys(found).length} of ${state.items.length}`;
+    $('items').replaceChildren(...state.items.map(([picture, name, rarity]) => {
+      const have = found[picture];
+      const card = element('button', '', async () => {
+        await invoke('wear_item', { picture: state.store.topper === picture ? '' : picture });
+        load();
+      });
+      card.className = ['', 'rare', 'legendary'][rarity];
+      card.disabled = !have;
+      card.classList.toggle('on', state.store.topper === picture);
+      card.append(element('b', have ? picture : '❓'), have ? `${name}${have > 1 ? ` ×${have}` : ''}` : ['Common', 'Rare', 'Legendary'][rarity]);
+      return card;
+    }));
+  }
+
   function drawStatus() {
     $('quiet').hidden = !state.quiet;
+    drawAlbum();
     $('hello').textContent = settings.user_name ? `Hello, ${settings.user_name}!` : 'Hello!';
     $('level').textContent = `Level ${state.level} · ${state.store.xp} XP`;
     $('timer').textContent = state.pomodoro ? `${state.pomodoro.focusing ? 'Focus' : 'Break'}: ${state.pomodoro.minutes} min left` : '';

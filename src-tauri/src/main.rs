@@ -6,7 +6,7 @@ mod platform;
 
 use base64::Engine;
 use brain::{
-    look, Brain, Settings, Store, Todo, World, ACTS, DUOS, EVENTS, ROLES, SKINS, TICK_MS,
+    look, Brain, Settings, Store, Todo, World, ACTS, DUOS, EVENTS, ITEMS, ROLES, SKINS, TICK_MS,
 };
 use chrono::{Datelike, Timelike};
 use serde_json::{json, Value};
@@ -249,6 +249,7 @@ fn get_state(shared: State<Mutex<Shared>>) -> Value {
         "store": brain.store,
         "level": brain.level(),
         "quiet": brain.quiet(),
+        "items": ITEMS,
         "unlocked": brain.unlocked(),
         "missions": brain.missions(),
         "skins": SKINS.iter().map(|skin| skin.to_string()).chain(custom).collect::<Vec<_>>(),
@@ -281,6 +282,14 @@ fn save_todos(todos: Vec<Todo>, shared: State<Mutex<Shared>>) {
     let newly_done = done(&todos).saturating_sub(done(&shared.brain.store.todos));
     shared.brain.store.todos = todos;
     shared.brain.finish_todos(newly_done);
+    save_store(&shared.brain.store);
+}
+
+#[tauri::command]
+fn wear_item(picture: String, shared: State<Mutex<Shared>>) {
+    let mut shared = shared.lock().unwrap();
+    shared.brain.wear_item(&picture);
+    shared.sent = Default::default();
     save_store(&shared.brain.store);
 }
 
@@ -523,6 +532,8 @@ fn animate(app: AppHandle) {
                     "act": act, "dir": face, "say": pet.say, "wear": wear,
                     "skin": settings.skins[index], "rider": rider,
                     "sound": settings.sound && index == 0 && !shared.brain.focusing(), "gaze": gaze,
+                    "gift": index == 0 && shared.brain.store.gift_waiting,
+                    "topper": shared.brain.store.topper,
                 })
                 .to_string();
                 // Only the pet itself catches the mouse; the space around it lets clicks through.
@@ -614,7 +625,7 @@ fn main() {
         )
         .invoke_handler(tauri::generate_handler![
             ready, hold, drag, poke, dashboard, get_state, save_settings, save_todos,
-            save_character, action
+            save_character, action, wear_item
         ])
         .on_window_event(|window, event| {
             // Closing the dashboard only hides it, so it can be opened again.

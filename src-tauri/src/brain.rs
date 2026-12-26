@@ -1,6 +1,6 @@
 //! What the buddies do. No windows or OS calls here, so all of it can be unit tested.
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 pub const TICK_MS: u64 = 30;
 const GRAVITY: f64 = 2.0;
@@ -98,6 +98,51 @@ struct Scene {
     ticks_left: u32,
     script: Script,
 }
+
+/// Everything a gift can hold: (picture, name, rarity). 0 is common, 2 is the rarest.
+pub const ITEMS: &[(&str, &str, u8)] = &[
+    ("🎩", "Top hat", 0),
+    ("🧢", "Cap", 0),
+    ("🎀", "Bow", 0),
+    ("🌸", "Blossom", 0),
+    ("🌻", "Sunflower", 0),
+    ("🍀", "Clover", 0),
+    ("🍄", "Mushroom", 0),
+    ("🍎", "Apple", 0),
+    ("🍓", "Strawberry", 0),
+    ("🍩", "Donut", 0),
+    ("🍪", "Cookie", 0),
+    ("🍕", "Pizza", 0),
+    ("🧁", "Cupcake", 0),
+    ("🎈", "Balloon", 0),
+    ("⚽", "Football", 0),
+    ("🧸", "Teddy", 0),
+    ("📚", "Books", 0),
+    ("☕", "Coffee", 0),
+    ("🐥", "Chick", 0),
+    ("🐸", "Frog", 0),
+    ("🐢", "Turtle", 0),
+    ("🍉", "Melon", 0),
+    ("🌵", "Cactus", 0),
+    ("🧦", "Sock", 0),
+    ("🎓", "Scholar cap", 1),
+    ("👒", "Sun hat", 1),
+    ("🎧", "Headphones", 1),
+    ("🛸", "Saucer", 1),
+    ("🪐", "Planet", 1),
+    ("🦋", "Butterfly", 1),
+    ("🐙", "Octopus", 1),
+    ("🍣", "Sushi", 1),
+    ("🎸", "Guitar", 1),
+    ("🏆", "Trophy", 1),
+    ("🌈", "Rainbow", 1),
+    ("🔮", "Crystal ball", 1),
+    ("👑", "Royal crown", 2),
+    ("🦄", "Unicorn", 2),
+    ("💎", "Diamond", 2),
+    ("🐉", "Lucky dragon", 2),
+];
+const GIFTS_A_DAY: u32 = 2;
 
 const HEARTS: u8 = 5;
 const ROUND_TICKS: u32 = secs(2);
@@ -296,6 +341,13 @@ pub struct Store {
     pub claimed: Vec<String>,
     /// Times today the buddies were hidden right after starting something on their own.
     pub hides_today: u32,
+    pub gifts_today: u32,
+    /// A gift has landed and not been opened yet.
+    pub gift_waiting: bool,
+    /// How many of each item has been found.
+    pub album: BTreeMap<String, u32>,
+    /// The found item being worn on the head, or empty.
+    pub topper: String,
 }
 
 impl Store {
@@ -683,6 +735,7 @@ pub struct Brain {
     pub marks: Vec<(&'static str, f64, f64)>,
     /// Ticks since the buddies last started something on their own.
     since_show: u32,
+    next_gift: u32,
     /// (focusing, ticks left)
     pub pomodoro: Option<(bool, u32)>,
 }
@@ -718,6 +771,7 @@ impl Brain {
             strike: None,
             marks: Vec::new(),
             since_show: u32::MAX,
+            next_gift: secs(5 * 60),
         }
     }
 
@@ -858,6 +912,7 @@ impl Brain {
             self.store.counts = Counts::default();
             self.store.claimed.clear();
             self.store.hides_today = 0;
+            self.store.gifts_today = 0;
         }
         if minute == self.last_minute {
             return;
@@ -912,6 +967,54 @@ impl Brain {
         self.reward_missions();
     }
 
+    fn drop_gift(&mut self) {
+        self.store.gift_waiting = true;
+        self.store.gifts_today += 1;
+        self.since_show = 0;
+        self.pets[0].start("wave", secs(6), "A gift! Click me!");
+    }
+
+    /// Counts down only while nothing else is going on.
+    fn gift_timer(&mut self) {
+        if self.store.gift_waiting
+            || self.store.gifts_today >= GIFTS_A_DAY
+            || !self.may_interrupt()
+            || !self.free()
+        {
+            return;
+        }
+        if self.next_gift > 0 {
+            self.next_gift -= 1;
+            return;
+        }
+        self.next_gift = secs(20 * 60 + self.roll(70 * 60) as u32);
+        self.drop_gift();
+    }
+
+    fn open_gift(&mut self) {
+        let luck = self.roll(100);
+        let rarity = if luck < 6 { 2 } else if luck < 30 { 1 } else { 0 };
+        let pool: Vec<_> = ITEMS.iter().filter(|item| item.2 == rarity).collect();
+        let (picture, name, _) = *pool[self.roll(pool.len())];
+        let owned = self.store.album.entry(picture.to_string()).or_insert(0);
+        *owned += 1;
+        let say = if *owned == 1 {
+            format!("New: {picture} {name}!")
+        } else {
+            format!("Another {picture}")
+        };
+        self.store.gift_waiting = false;
+        self.store.xp += 10;
+        self.pets[0].start("cheer", secs(6), &say);
+    }
+
+    /// Only something already found can be worn. An empty name takes it off.
+    pub fn wear_item(&mut self, picture: &str) {
+        if picture.is_empty() || self.store.album.contains_key(picture) {
+            self.store.topper = picture.to_string();
+        }
+    }
+
     pub fn poke(&mut self, index: usize) {
         if let Some(battle) = &mut self.battle {
             battle.cheered[index] = true;
@@ -922,6 +1025,10 @@ impl Brain {
             return;
         }
         self.end_ride();
+        if index == 0 && self.store.gift_waiting {
+            self.open_gift();
+            return;
+        }
         self.store.xp += 1;
         self.store.counts.pets += 1;
         self.pets[index].start("love", secs(2), "Hehe!");
@@ -1318,6 +1425,11 @@ impl Brain {
             self.signature(usize::from(name == "special2"));
             return;
         }
+        // Lets a script drop one without waiting.
+        if name == "gift" {
+            self.drop_gift();
+            return;
+        }
         if name == "mischief" || name == "mischief2" {
             self.mischief(usize::from(name == "mischief2"));
             return;
@@ -1509,6 +1621,7 @@ impl Brain {
     pub fn tick(&mut self, world: &World) -> Vec<usize> {
         self.timers();
         self.since_show = self.since_show.saturating_add(1);
+        self.gift_timer();
         if self.free() && !self.queue.is_empty() {
             if let Some(name) = self.queue.pop_front() {
                 self.trick(name, world);
@@ -1853,6 +1966,37 @@ mod tests {
         let old = r#"{"settings":{"version":2,"skins":["panda","boy"]},"xp":549,"todos":[{"text":"ship","done":false}]}"#;
         let store: Store = serde_json::from_str(old).unwrap();
         assert_eq!((store.xp, store.todos.len(), store.hides_today), (549, 1, 0));
+    }
+
+    #[test]
+    fn a_gift_lands_twice_a_day_and_opening_it_fills_the_album() {
+        let mut brain = brain();
+        let world = world(vec![]);
+        brain.pets[1].x = 1200.0;
+        brain.store.settings.two_pets = false;
+        brain.wear_item("👑");
+        assert_eq!(brain.store.topper, "", "not found yet");
+        for _ in 0..2 {
+            brain.next_gift = 0;
+            until(&mut brain, &world, |b| b.store.gift_waiting);
+            brain.grab(0, true);
+            brain.grab(0, false);
+            brain.poke(0);
+            assert!(!brain.store.gift_waiting);
+        }
+        assert_eq!(brain.store.album.values().sum::<u32>(), 2);
+        brain.next_gift = 0;
+        run(&mut brain, &world, secs(60));
+        assert!(!brain.store.gift_waiting, "two a day");
+        let found = brain.store.album.keys().next().unwrap().clone();
+        brain.wear_item(&found);
+        assert_eq!(brain.store.topper, found);
+    }
+
+    #[test]
+    fn every_item_is_different() {
+        let pictures: std::collections::HashSet<&str> = ITEMS.iter().map(|item| item.0).collect();
+        assert_eq!((ITEMS.len(), pictures.len()), (40, 40));
     }
 
     #[test]

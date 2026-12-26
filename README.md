@@ -18,6 +18,8 @@ together, swing, sing, squabble and hug it out, and they cheer you on while you 
   dragon glides, the koala hugs the wall, the bear cracks the screen)
 - **Mischief:** every character leaves its own mess on your screen, from cake splats to paw prints.
   It fades in a few seconds, and Ctrl+Alt+P clears it at once
+- **Gifts:** a box parachutes in up to twice a day. Open it to fill a 40 item album, some of them
+  rare, and wear what you find
 - **React:** pick one up, lift it high, drop it. A big fall ripples the whole screen. Plug the
   charger in and lightning strikes; pull it out and they run flat
 - **Ride together:** one starts pedalling, the other runs over and hops on
