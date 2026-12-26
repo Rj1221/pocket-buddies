@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <style>
+  #flash { position: fixed; inset: 0; }
   html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
   .flash { position: fixed; inset: 0; background: #fff; animation: fade .7s ease-out forwards; }
   .ring { position: fixed; width: 80px; height: 80px; margin: -40px 0 0 -40px; border: 6px solid #9fd8ff; border-radius: 50%; animation: grow .7s ease-out forwards; }
@@ -8,6 +9,9 @@
   svg.bolts { position: fixed; inset: 0; width: 100%; height: 100%; animation: strike .75s ease-out forwards; }
   .dim { position: fixed; inset: 0; background: radial-gradient(circle, transparent 35%, #000a 100%); animation: strike .75s ease-out forwards; }
   .plug { position: fixed; font-size: 56px; transform: translate(-50%, -50%); animation: unplug .75s ease-in forwards; }
+  /* Marks sit still and fade at the end, so they cost next to nothing to show. */
+  #marks > svg { position: fixed; inset: 0; width: 100%; height: 100%; animation: linger 4s steps(20) forwards; }
+  @keyframes linger { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
   @keyframes strike { 0% { opacity: 0; } 12% { opacity: 1; } 60% { opacity: .85; } 100% { opacity: 0; } }
   @keyframes unplug { to { transform: translate(-50%, 90%) rotate(25deg); opacity: 0; } }
   @keyframes fade { from { opacity: .28; } to { opacity: 0; } }
@@ -15,7 +19,148 @@
   @keyframes turn { from { transform: translate(-50%, -50%) rotate(0); opacity: .9; } to { transform: translate(-50%, -50%) rotate(360deg); opacity: 0; } }
 </style>
 <body>
+<div id="flash"></div>
+<div id="marks"></div>
 <script>
+  const flash = document.getElementById('flash');
+  const marks = document.getElementById('marks');
+  const clear = () => { flash.innerHTML = ''; marks.innerHTML = ''; };
+  const some = (count, draw) => Array.from({ length: count }, (_, i) => draw(i)).join('');
+  const between = (low, high) => low + Math.random() * (high - low);
+  const emoji = (char, x, y, size, turn = 0) =>
+    `<text x="${x}" y="${y}" font-size="${size}" text-anchor="middle" transform="rotate(${turn} ${x} ${y})">${char}</text>`;
+  const blob = (x, y, r, fill, opacity = 0.9) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" opacity="${opacity}"/>`;
+
+  // Scattered all over the screen.
+  const rain = (chars, count) => (w, h) => some(count, (i) =>
+    emoji(chars[i % chars.length], between(0, w), between(60, h - 40), between(30, 64), between(-40, 40)));
+  // A blob that hits the screen and drips, with its food stuck in the middle.
+  const splat = (colour, char) => () => {
+    const x = between(innerWidth * 0.25, innerWidth * 0.75);
+    const y = between(innerHeight * 0.2, innerHeight * 0.5);
+    return some(14, () => blob(x + between(-110, 110), y + between(-70, 70), between(20, 60), colour))
+      + some(7, (i) => `<rect x="${x - 100 + i * 32}" y="${y}" width="${between(10, 22)}" height="${between(90, 240)}" rx="9" fill="${colour}" opacity=".9"/>`)
+      + emoji(char, x, y + 30, 110, between(-25, 25));
+  };
+  // Footprints walking from one side to the other.
+  const paws = (colour) => (w, h) => {
+    const from = between(h * 0.3, h * 0.8);
+    const to = between(h * 0.2, h * 0.8);
+    return some(16, (i) => {
+      const x = w * (i + 0.5) / 16;
+      const y = from + (to - from) * i / 16 + (i % 2 ? 26 : -26);
+      return `<g transform="translate(${x} ${y}) rotate(${90 + between(-12, 12)})" fill="${colour}" opacity=".85">`
+        + '<ellipse cy="8" rx="15" ry="13"/><circle cx="-16" cy="-9" r="6"/><circle cx="-6" cy="-17" r="6.5"/><circle cx="6" cy="-17" r="6.5"/><circle cx="16" cy="-9" r="6"/></g>';
+    });
+  };
+
+  // One shape per character, so no two messes look alike.
+  const MARKS = {
+    cake: splat('#fff3d6', '🎂'),
+    // Honey runs down from the whole top edge.
+    honey: (w) => `<rect width="${w}" height="34" fill="#f5a623"/>`
+      + some(26, (i) => {
+        const x = w * i / 26 + between(0, 30);
+        const long = between(30, 260);
+        return `<rect x="${x}" y="10" width="22" height="${long}" rx="11" fill="#f5a623"/>` + blob(x + 11, long + 10, 15, '#f5a623', 1);
+      }) + emoji('🍯', w / 2, 150, 110),
+    // Big shiny bubbles.
+    gum: (w, h) => some(8, () => {
+      const x = between(120, w - 120);
+      const y = between(140, h - 140);
+      const r = between(40, 110);
+      return blob(x, y, r, '#ff9fc4', 0.55) + blob(x - r * 0.35, y - r * 0.35, r * 0.18, '#fff', 0.9);
+    }),
+    // A burnt line, as if the dragon swept its fire across.
+    scorch: (w, h) => {
+      const from = between(h * 0.25, h * 0.75);
+      const to = between(h * 0.25, h * 0.75);
+      return some(14, (i) => {
+        const x = w * (i + 0.5) / 14;
+        const y = from + (to - from) * i / 14 + between(-20, 20);
+        return blob(x, y, 62, '#1a1410', 0.45) + blob(x, y, 34, '#000', 0.55) + emoji('🔥', x, y - 10, between(34, 68));
+      });
+    },
+    paws: paws('#3b2f4a'),
+    mud: paws('#7a4a22'),
+    // A heap of coins. Drawn by hand because the coin emoji is silver on macOS.
+    coins: (w, h) => some(70, () => {
+      const up = Math.random() ** 1.6;
+      const x = w / 2 + between(-1, 1) * w * 0.3 * (1 - up);
+      const y = h - 30 - up * 260;
+      return `<circle cx="${x}" cy="${y}" r="22" fill="#ffd23f" stroke="#b98300" stroke-width="3"/>`
+        + `<circle cx="${x}" cy="${y}" r="12" fill="none" stroke="#b98300" stroke-width="2"/>`;
+    }),
+    // A carrot patch along the bottom.
+    carrots: (w, h) => `<rect y="${h - 46}" width="${w}" height="46" fill="#8a5a32"/>`
+      + some(22, (i) => emoji('🥕', w * (i + 0.5) / 22, h - 36, between(54, 92), between(-60, -30))),
+    // A whirl of leaves.
+    leaves: (w, h) => some(70, (i) => {
+      const angle = i * 0.42;
+      const far = 30 + i * 5;
+      return emoji(i % 2 ? '🍁' : '🍂', w / 2 + Math.cos(angle) * far, h / 2 + Math.sin(angle) * far * 0.7, 24 + i * 0.4, i * 24);
+    }),
+    // A rainbow of sweets.
+    candy: (w, h) => some(3, (band) => some(20, (i) => {
+      const angle = Math.PI * (i + 0.5) / 20;
+      const far = Math.min(w * 0.42, h * 0.7) - band * 56;
+      return emoji(['🍭', '🍬', '🧁'][band], w / 2 - Math.cos(angle) * far, h * 0.85 - Math.sin(angle) * far, 44);
+    })),
+    // Branches creeping in from both sides, for a koala's nap.
+    eucalyptus: (w, h) => some(36, (i) => {
+      const left = i % 2 === 0;
+      const reach = between(10, 170);
+      return emoji('🌿', left ? reach : w - reach, h * i / 36 + 40, between(48, 90), (left ? 70 : -70) + between(-20, 20));
+    }) + some(5, (i) => emoji('💤', w * 0.3 + i * w * 0.1, h * 0.35 - i * 26, 36 + i * 14)),
+    sparkle: rain(['✨', '🌟', '💖'], 60),
+    confetti: rain(['🎉', '🎊'], 40),
+    // A magic circle of fox fire.
+    wisps: (w, h) => some(14, (i) => {
+      const angle = i * Math.PI * 2 / 14;
+      const far = Math.min(w, h) * 0.3;
+      const x = w / 2 + Math.cos(angle) * far;
+      const y = h / 2 + Math.sin(angle) * far;
+      return blob(x, y, 44, '#4fb6ff', 0.25) + blob(x, y, 24, '#7fd0ff', 0.6) + blob(x, y + 4, 10, '#eafaff');
+    }),
+    // Spears stuck in the screen.
+    spears: (w, h) => some(9, () => {
+      const x = between(80, w - 80);
+      const y = between(200, h - 80);
+      return `<g transform="translate(${x} ${y}) rotate(${between(-35, 35)})">`
+        + '<ellipse rx="22" ry="7" fill="#000" opacity=".35"/><path d="M0 0 V-190" stroke="#9a6a3a" stroke-width="9" stroke-linecap="round"/>'
+        + '<path d="M-14 -182 L0 -224 L14 -182 Z" fill="#dfe3ee" stroke="#6b7280" stroke-width="2"/><path d="M-11 -176 H11" stroke="#ff5d5d" stroke-width="9" stroke-linecap="round"/></g>';
+    }),
+    photos: (w, h) => some(6, () => {
+      const x = between(40, w - 220);
+      const y = between(80, h - 240);
+      return `<g transform="rotate(${between(-18, 18)} ${x + 90} ${y + 100})"><rect x="${x}" y="${y}" width="180" height="200" fill="#fff" stroke="#bbb"/>`
+        + `<rect x="${x + 14}" y="${y + 14}" width="152" height="140" fill="#bfe0ff"/>${emoji('📸', x + 90, y + 110, 70)}</g>`;
+    }),
+  };
+
+  // Lines bursting out from where a thrown buddy hit.
+  function crack(x, y) {
+    return some(9, (i) => {
+      let angle = i * Math.PI * 2 / 9 + between(-0.2, 0.2);
+      let [px, py] = [x, y];
+      let path = `M${px} ${py}`;
+      for (let step = 0; step < 4; step += 1) {
+        angle += between(-0.45, 0.45);
+        px += Math.cos(angle) * between(25, 60);
+        py += Math.sin(angle) * between(25, 60);
+        path += ` L${px} ${py}`;
+      }
+      return `<path d="${path}" fill="none" stroke="#000" stroke-width="5" opacity=".45"/><path d="${path}" fill="none" stroke="#fff" stroke-width="2"/>`;
+    });
+  }
+
+  function mark(kind, x, y) {
+    const art = kind === 'crack' ? crack(x, y) : MARKS[kind](innerWidth, innerHeight);
+    marks.insertAdjacentHTML('beforeend', `<svg>${art}</svg>`);
+    // A few at most, however fast the button is pressed.
+    while (marks.children.length > 3) marks.firstChild.remove();
+  }
+
   /* A jagged path from one point to another. */
   function bolt([x1, y1], [x2, y2]) {
     const steps = 9;
@@ -37,14 +182,14 @@
     if (plugged) {
       let paths = points.map(([x, y]) => bolt([x + (Math.random() - .5) * 260, 0], [x, y])).join('');
       if (points.length > 1) paths += bolt(points[0], points[1]);
-      document.body.innerHTML = `<svg class="bolts">${paths}</svg>`;
+      flash.innerHTML = `<svg class="bolts">${paths}</svg>`;
     } else {
-      document.body.innerHTML = '<div class="dim"></div>' + points.map(([x, y]) => `<div class="plug" style="left:${x}px;top:${y - 70}px">&#128268;</div>`).join('');
+      flash.innerHTML = '<div class="dim"></div>' + points.map(([x, y]) => `<div class="plug" style="left:${x}px;top:${y - 70}px">&#128268;</div>`).join('');
     }
   }
 
   function pulse(x, y) {
-    document.body.innerHTML = '<div class="flash"></div><div class="ring"></div><div class="icon">&#10227;</div>';
+    flash.innerHTML = '<div class="flash"></div><div class="ring"></div><div class="icon">&#10227;</div>';
     const ring = document.querySelector('.ring');
     ring.style.left = x + 'px';
     ring.style.top = y + 'px';

@@ -228,11 +228,12 @@
   // One button per buddy, named after its character, so you can choose whose story to watch.
   function drawMoves() {
     const count = settings.two_pets ? 2 : 1;
-    $('moves').replaceChildren(...['special', 'special2'].slice(0, count).map((name, index) => {
-      const button = element('button', `✨ ${pretty(settings.skins[index])}'s move (${settings.names[index]})`, () => invoke('action', { name }));
+    const moves = [['special', '✨', 'move'], ['mischief', '😈', 'mischief']];
+    $('moves').replaceChildren(...moves.flatMap(([action, icon, label]) => [action, `${action}2`].slice(0, count).map((name, index) => {
+      const button = element('button', `${icon} ${pretty(settings.skins[index])}'s ${label} (${settings.names[index]})`, () => invoke('action', { name }));
       button.className = 'act main';
       return button;
-    }));
+    })));
   }
 
   function drawPreviews() {
@@ -294,7 +295,7 @@
       button.className = 'act';
       return button;
     }));
-    buttons('duos', [...state.duos, 'dance', 'sing', 'bike', 'car', 'swing']);
+    buttons('duos', ['battle', ...state.duos, 'dance', 'sing', 'bike', 'car', 'swing']);
     buttons('tricks', [...state.acts.filter((act) => !['walk', 'dance', 'sing', 'special'].includes(act)), 'climb']);
     drawMoves();
     $('welcome').classList.toggle('on', !settings.onboarded);

@@ -3,11 +3,21 @@
 Two chubby companions that live on your screen. They walk, sit on your windows, ride a bike
 together, swing, sing, squabble and hug it out, and they cheer you on while you work.
 
+![A dragon and a panda battle, the panda wins, and they hug](docs/battle.gif)
+
+**Free, for macOS and Windows: [download the latest release](../../releases/latest).**
+
 ## What they do
 
 - **Play:** dance, sing, stunts, bike, car, swing, skateboard, balloon, reading, rolling, bamboo,
   guitar, kite, umbrella, fishing, football, yoga, coffee, bubbles, cake, high five, hug, fight
   (which always ends in a hug), and a "bonk!" when they walk into each other
+- **Battle:** pick it in the dashboard. They take turns hitting until one runs out of hearts.
+  Click your favourite to cheer it on, and its next hit is its signature move
+- **Throw:** let go of one while still moving and it flies. Each character flies its own way (the
+  dragon glides, the koala hugs the wall, the bear cracks the screen)
+- **Mischief:** every character leaves its own mess on your screen, from cake splats to paw prints.
+  It fades in a few seconds, and Ctrl+Alt+P clears it at once
 - **React:** pick one up, lift it high, drop it. A big fall ripples the whole screen. Plug the
   charger in and lightning strikes; pull it out and they run flat
 - **Ride together:** one starts pedalling, the other runs over and hops on

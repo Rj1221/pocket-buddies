@@ -572,23 +572,37 @@
   }
 
   let grip = null;
+  // Recent pointer positions, to tell how fast a buddy was moving when let go.
+  let trail = [];
+  function throwSpeed(event) {
+    const past = trail.find((point) => event.timeStamp - point.t <= 100);
+    // A wobble while clicking or setting a buddy down is not a throw.
+    if (!past || Math.hypot(event.screenX - past.x, event.screenY - past.y) < 30) return null;
+    // Points per tick of the app's 30 ms clock.
+    const ticks = Math.max(event.timeStamp - past.t, 16) / 30;
+    return [(event.screenX - past.x) / ticks, (event.screenY - past.y) / ticks];
+  }
   addEventListener('contextmenu', (event) => event.preventDefault());
   addEventListener('pointerdown', (event) => {
     if (event.button === 2 || (event.button === 0 && event.ctrlKey)) return invoke('dashboard');
     if (event.button !== 0) return;
     grip = { x: event.clientX, y: event.clientY, fromX: event.screenX, fromY: event.screenY };
     document.body.setPointerCapture(event.pointerId);
+    trail = [];
     invoke('hold', { held: true });
   });
   addEventListener('pointermove', (event) => {
-    if (grip) invoke('drag', { x: event.screenX - grip.x, y: event.screenY - grip.y });
+    if (!grip) return;
+    trail.push({ t: event.timeStamp, x: event.screenX, y: event.screenY });
+    if (trail.length > 20) trail.shift();
+    invoke('drag', { x: event.screenX - grip.x, y: event.screenY - grip.y });
   });
   for (const name of ['pointerup', 'pointercancel']) {
     addEventListener(name, (event) => {
       if (!grip) return;
       const clicked = Math.hypot(event.screenX - grip.fromX, event.screenY - grip.fromY) < 4;
       grip = null;
-      invoke('hold', { held: false });
+      invoke('hold', { held: false, throw: clicked || name === 'pointercancel' ? null : throwSpeed(event) });
       if (clicked) invoke('poke');
     });
   }

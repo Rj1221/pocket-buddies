@@ -98,6 +98,68 @@ struct Scene {
     script: Script,
 }
 
+const HEARTS: u8 = 5;
+const ROUND_TICKS: u32 = secs(2);
+
+/// The two buddies take turns hitting until one has no hearts left.
+struct Battle {
+    hearts: [u8; 2],
+    /// The user clicked this buddy, so its next hit is its signature move.
+    cheered: [bool; 2],
+    attacker: usize,
+    arriving: bool,
+    /// The winner is showing off; the hug comes next.
+    won: bool,
+    ticks_left: u32,
+}
+
+fn hearts(left: u8) -> String {
+    "♥".repeat(left.into()) + &"♡".repeat((HEARTS - left).into())
+}
+
+/// How a character flies when thrown, and the mess it leaves on the screen.
+#[derive(Clone, Copy)]
+struct Style {
+    /// Share of its speed kept on each bounce.
+    bounce: f64,
+    weight: f64,
+    /// (act, what is said) in the air and once at rest.
+    flying: (&'static str, &'static str),
+    landed: (&'static str, &'static str),
+    /// The kind of mark fx.html draws.
+    mark: &'static str,
+    boast: &'static str,
+}
+
+fn style(skin: &str) -> Style {
+    let s = |bounce, weight, flying, landed, mark, boast| Style { bounce, weight, flying, landed, mark, boast };
+    match skin {
+        "dragon" => s(0.4, 0.35, ("fly", "Too easy, I fly!"), ("cheer", "Again!"), "scorch", "Hot delivery!"),
+        "panda" => s(0.7, 1.0, ("roll", "Roly poly!"), ("dizzy", "Everything spins"), "cake", "Cake attack!"),
+        "cat" => s(0.0, 1.0, ("stunt", "Meow!"), ("sit", "Cats land on feet"), "paws", "Paws everywhere!"),
+        "calico" => s(0.4, 1.0, ("stunt", "Lucky toss!"), ("cheer", "Nailed it!"), "coins", "Coin rain!"),
+        "bunny" => s(0.75, 0.8, ("jump", "Boing!"), ("dance", "Boing boing!"), "carrots", "Carrot storm!"),
+        "shiba" => s(0.6, 1.0, ("run", "Zoomies!"), ("sit", "Fetched myself"), "mud", "Muddy paws!"),
+        "redpanda" => s(0.55, 0.9, ("scared", "Eeep!"), ("love", "Catch me gently"), "leaves", "Leaf storm!"),
+        "fox" => s(0.6, 0.5, ("fly", "Fox float~"), ("dance", "Ta-dah!"), "wisps", "Fox fire!"),
+        "bear" => s(0.15, 1.8, ("falling", "Uh oh, heavy!"), ("sit", "THUD."), "honey", "Honey splash!"),
+        // A koala grabs the wall instead of bouncing off it.
+        "koala" => s(0.0, 0.8, ("scared", "Hold me..."), ("nap", "Zzz"), "eucalyptus", "Nap time, screen"),
+        "boy" => s(0.5, 1.0, ("fly", "Super jump!"), ("dizzy", "Ow, my back"), "spears", "Spear shower!"),
+        "girl" => s(0.55, 0.7, ("fly", "Wheee!"), ("dance", "Ten out of ten"), "sparkle", "Glitter bomb!"),
+        "neutral" => s(0.45, 1.0, ("stunt", "Action shot!"), ("wave", "Did you get that?"), "photos", "Say cheese!"),
+        "pandakid" => s(0.72, 0.9, ("roll", "Again again!"), ("cheer", "One more!"), "candy", "Candy rain!"),
+        "bunnykid" => s(0.68, 0.6, ("balloon", "I'm a bubble!"), ("splat", "Pop!"), "gum", "Gum bubble!"),
+        _ => s(0.5, 1.0, ("stunt", "Whoa!"), ("dizzy", "Phew"), "confetti", "Surprise!"),
+    }
+}
+
+// Speeds are in points per tick.
+const THROW_MIN: f64 = 14.0;
+const THROW_MAX: f64 = 60.0;
+const CRACK_SPEED: f64 = 25.0;
+const CLING_TICKS: u32 = secs(3);
+
 fn default_reaction(event: &str) -> Option<(&'static str, u32, &'static str)> {
     Some(match event {
         "working" => ("work", secs(90), "Working on it..."),
@@ -293,6 +355,11 @@ pub struct Pet {
     say_ticks: u32,
     target_x: Option<f64>,
     on_arrival: Option<&'static str>,
+    /// Thrown by the user and not at rest yet.
+    pub flung: bool,
+    speed_x: f64,
+    cling: u32,
+    cracked: bool,
 }
 
 impl Pet {
@@ -312,6 +379,10 @@ impl Pet {
             say_ticks: 0,
             target_x: None,
             on_arrival: None,
+            flung: false,
+            speed_x: 0.0,
+            cling: 0,
+            cracked: false,
         }
     }
 
@@ -390,6 +461,67 @@ fn hover(act: &str, flies: bool, cruise: f64) -> Option<f64> {
         "walk" | "run" | "chase" if flies => Some(cruise),
         _ => None,
     }
+}
+
+/// One tick of a thrown buddy. Returns where to crack the screen, once per throw.
+fn fly(pet: &mut Pet, size: f64, world: &World, style: Style) -> Option<(f64, f64)> {
+    count_down(pet);
+    if pet.cling > 0 {
+        pet.cling -= 1;
+        return None;
+    }
+    let ledge = (pet.fall_speed >= 0.0).then(|| ledge_under(pet, size, world)).flatten();
+    let floor = ledge.map_or(world.floor, |window| window.top) - size;
+    let right = (world.right - size).max(world.left);
+    // The highest the OS lets the window go, the same limit as dragging.
+    let ceiling = world.top + size * 0.5;
+    pet.fall_speed += GRAVITY * style.weight;
+    pet.x += pet.speed_x;
+    pet.y += pet.fall_speed;
+    pet.speed_x *= 0.99;
+    let mut impact = 0.0_f64;
+
+    if pet.x < world.left || pet.x > right {
+        pet.x = pet.x.clamp(world.left, right);
+        impact = pet.speed_x.abs();
+        if style.mark == "eucalyptus" {
+            (pet.speed_x, pet.fall_speed, pet.cling) = (0.0, 0.0, CLING_TICKS);
+            pet.start("sit", secs(30), "Hugging the wall");
+        } else {
+            pet.speed_x = -pet.speed_x * style.bounce.max(0.3);
+        }
+    }
+    if pet.y < ceiling {
+        pet.y = ceiling;
+        impact = impact.max(pet.fall_speed.abs());
+        pet.fall_speed = -pet.fall_speed * style.bounce;
+    }
+    let mut landed = false;
+    if pet.y >= floor && pet.cling == 0 {
+        pet.y = floor;
+        impact = impact.max(pet.fall_speed);
+        if pet.fall_speed * style.bounce > THROW_MIN {
+            pet.fall_speed = -pet.fall_speed * style.bounce;
+            pet.speed_x *= 0.8;
+        } else {
+            landed = true;
+        }
+    }
+    if pet.speed_x.abs() > 0.5 {
+        pet.direction = pet.speed_x.signum();
+    }
+    if landed {
+        (pet.flung, pet.fall_speed, pet.speed_x) = (false, 0.0, 0.0);
+        // A permission prompt that arrived mid-air must stay up.
+        if pet.act != "alert" {
+            pet.start(style.landed.0, secs(4), style.landed.1);
+        }
+    }
+    // A bear is heavy enough to crack the screen with far less speed.
+    let needed = if style.weight > 1.5 { CRACK_SPEED / 2.0 } else { CRACK_SPEED };
+    let cracks = impact >= needed && !pet.cracked;
+    pet.cracked |= cracks;
+    cracks.then_some((pet.x + size / 2.0, pet.y + size / 2.0))
 }
 
 /// One physics and behaviour tick. True when a drop was tall enough to shake the screen.
@@ -506,6 +638,8 @@ pub fn look(pet: &Pet, size: f64, floor: f64) -> &'static str {
         } else {
             "held"
         }
+    } else if pet.flung {
+        pet.act
     } else if pet.airborne && matches!(pet.act, "walk" | "run" | "chase") {
         "fly"
     } else if pet.fall_speed < 0.0 {
@@ -530,6 +664,7 @@ pub struct Brain {
     pub riding: bool,
     ride: Option<&'static str>,
     scene: Option<Scene>,
+    battle: Option<Battle>,
     bump_wait: u32,
     queue: VecDeque<&'static str>,
     last_minute: i32,
@@ -540,6 +675,8 @@ pub struct Brain {
     break_left: u32,
     /// Set when the charger goes in (true) or out, for the screen effect to pick up.
     pub strike: Option<bool>,
+    /// (kind, x, y) of marks to draw on the screen.
+    pub marks: Vec<(&'static str, f64, f64)>,
     /// (focusing, ticks left)
     pub pomodoro: Option<(bool, u32)>,
 }
@@ -562,6 +699,7 @@ impl Brain {
             riding: false,
             ride: None,
             scene: None,
+            battle: None,
             bump_wait: 0,
             queue: VecDeque::new(),
             last_minute: -1,
@@ -572,6 +710,7 @@ impl Brain {
             break_left,
             pomodoro: None,
             strike: None,
+            marks: Vec::new(),
         }
     }
 
@@ -656,6 +795,7 @@ impl Brain {
 
     fn say_all(&mut self, act: &'static str, ticks: u32, say: &str) {
         self.end_ride();
+        self.stop_battle();
         for index in 0..self.pet_count() {
             // Only the first buddy talks, so two bubbles never say the same thing.
             self.pets[index].start(act, ticks, if index == 0 { say } else { "" });
@@ -678,6 +818,13 @@ impl Brain {
             "plugged" => self.strike = Some(true),
             "unplugged" => self.strike = Some(false),
             _ => {}
+        }
+        // Coding events arrive all the time and would end every battle, so they are skipped.
+        // Reminders and permission prompts still break it up.
+        let chatty = matches!(event, "working" | "done" | "commit" | "pass" | "fail")
+            || event.ends_with("_app");
+        if self.battle.is_some() && chatty {
+            return;
         }
         self.say_all(act, ticks, say);
     }
@@ -732,6 +879,7 @@ impl Brain {
 
     pub fn feed(&mut self) {
         self.end_ride();
+        self.stop_battle();
         self.store.hunger = self.store.hunger.saturating_sub(40);
         self.store.xp += 10;
         self.store.counts.feeds += 1;
@@ -757,6 +905,14 @@ impl Brain {
     }
 
     pub fn poke(&mut self, index: usize) {
+        if let Some(battle) = &mut self.battle {
+            battle.cheered[index] = true;
+            // A round about to land would replace the bubble before it is ever drawn.
+            battle.ticks_left = battle.ticks_left.max(secs(1));
+            // A standing pose, or the clicked buddy strolls off until the next round.
+            self.pets[index].start("love", secs(30), "Power up!");
+            return;
+        }
         self.end_ride();
         self.store.xp += 1;
         self.store.counts.pets += 1;
@@ -778,6 +934,12 @@ impl Brain {
         if held {
             self.end_ride();
             self.pets[index].start("walk", 0, "");
+            // A click is a pick up and a drop, and it stops a buddy that was still walking
+            // over, so the next round has to check the distance again.
+            if let Some(battle) = &mut self.battle {
+                battle.arriving = false;
+                battle.ticks_left = battle.ticks_left.min(ROUND_TICKS);
+            }
         }
         let pet = &mut self.pets[index];
         pet.airborne = false;
@@ -786,6 +948,44 @@ impl Brain {
         }
         pet.held = held;
         pet.fall_speed = 0.0;
+        if held {
+            (pet.flung, pet.speed_x, pet.cling) = (false, 0.0, 0);
+        }
+    }
+
+    /// The user let go while still moving. Slow releases stay an ordinary drop.
+    pub fn fling(&mut self, index: usize, speed_x: f64, speed_y: f64) {
+        if !speed_x.is_finite() || !speed_y.is_finite() || speed_x.hypot(speed_y) < THROW_MIN {
+            return;
+        }
+        self.scene = None;
+        let style = style(&self.store.settings.skins[index]);
+        let pet = &mut self.pets[index];
+        pet.start(style.flying.0, secs(30), style.flying.1);
+        pet.speed_x = speed_x.clamp(-THROW_MAX, THROW_MAX);
+        pet.fall_speed = speed_y.clamp(-THROW_MAX, THROW_MAX);
+        (pet.flung, pet.cracked, pet.airborne) = (true, false, false);
+        pet.dropped_from = None;
+        self.store.xp += 1;
+    }
+
+    /// The buddy shows off and leaves its own kind of mark on the screen.
+    fn mischief(&mut self, wanted: usize) {
+        self.end_ride();
+        self.scene = None;
+        let actor = wanted.min(self.pet_count() - 1);
+        if self.focusing() {
+            self.pets[actor].talk("Not during focus!");
+            return;
+        }
+        let style = style(&self.store.settings.skins[actor]);
+        self.pets[actor].start("special", secs(4), style.boast);
+        if self.pet_count() == 2 {
+            self.pets[1 - actor].start("scared", secs(3), "Hey!");
+        }
+        let size = self.store.settings.size;
+        let pet = &self.pets[actor];
+        self.marks.push((style.mark, pet.x + size / 2.0, pet.y + size / 2.0));
     }
 
     pub fn apply_settings(&mut self, mut settings: Settings) {
@@ -799,6 +999,7 @@ impl Brain {
         }
         if !settings.two_pets {
             self.end_ride();
+            self.stop_battle();
         }
         self.store.settings = settings;
     }
@@ -832,16 +1033,113 @@ impl Brain {
             self.pets[0].start("special", secs(6), script.opening);
             return;
         }
+        self.face_off();
+        self.scene = Some(Scene { actor, stage: 0, ticks_left: secs(8), script });
+    }
+
+    /// Far enough apart that a flame or spear reaches the friend without covering it.
+    fn face_off(&mut self) {
         let size = self.store.settings.size;
         let middle = (self.pets[0].x + self.pets[1].x) / 2.0;
         let first_is_left = self.pets[0].x <= self.pets[1].x;
         for (index, pet) in self.pets.iter_mut().enumerate() {
             let left_side = (index == 0) == first_is_left;
             pet.start("walk", 0, "");
-            // Far enough apart that a flame or spear reaches the friend without covering it.
             pet.target_x = Some(middle + if left_side { -size * 0.4 } else { size * 0.4 });
         }
-        self.scene = Some(Scene { actor, stage: 0, ticks_left: secs(8), script });
+    }
+
+    fn start_battle(&mut self) {
+        self.end_ride();
+        self.scene = None;
+        self.face_off();
+        self.pets[0].talk("Click to cheer me!");
+        let attacker = self.roll(2);
+        self.battle = Some(Battle {
+            hearts: [HEARTS; 2],
+            cheered: [false; 2],
+            attacker,
+            arriving: true,
+            won: false,
+            ticks_left: secs(8),
+        });
+    }
+
+    fn stop_battle(&mut self) {
+        if self.battle.take().is_some() {
+            for pet in &mut self.pets {
+                pet.start("walk", 0, "");
+            }
+        }
+    }
+
+    fn run_battle(&mut self) {
+        let Some(mut battle) = self.battle.take() else {
+            return;
+        };
+        // Picking a buddy up or throwing it pauses the battle.
+        if self.pets.iter().any(|pet| pet.held || pet.flung) {
+            self.battle = Some(battle);
+            return;
+        }
+        battle.ticks_left = battle.ticks_left.saturating_sub(1);
+        let in_place = battle.arriving && self.pets.iter().all(|pet| pet.target_x.is_none());
+        if battle.ticks_left > 0 && !in_place {
+            self.battle = Some(battle);
+            return;
+        }
+        let walked_over = std::mem::take(&mut battle.arriving);
+        // Long enough that a pose never expires by itself; the next round replaces it.
+        let held = secs(30);
+        // The last hit has had its own round by now, so the result can show.
+        if let Some(loser) = battle.hearts.iter().position(|left| *left == 0) {
+            if battle.won {
+                self.pets[0].start("hug", secs(4), "Good game!");
+                self.pets[1].start("hug", secs(4), "");
+            } else {
+                self.pets[1 - loser].start("cheer", held, "I win!");
+                self.pets[loser].start("sad", held, "Rematch...");
+                battle.won = true;
+                battle.ticks_left = secs(3);
+                self.battle = Some(battle);
+            }
+            return;
+        }
+        let size = self.store.settings.size;
+        if (self.pets[1].x - self.pets[0].x).abs() > size * 1.5 {
+            // Call them back together once. Still apart after that means one cannot get there,
+            // for example from the top of a window, so the battle is off.
+            if walked_over {
+                for pet in &mut self.pets {
+                    pet.start("walk", 0, "");
+                }
+            } else {
+                self.face_off();
+                battle.arriving = true;
+                battle.ticks_left = secs(8);
+                self.battle = Some(battle);
+            }
+            return;
+        }
+        let (attacker, defender) = (battle.attacker, 1 - battle.attacker);
+        let cheered = std::mem::take(&mut battle.cheered[attacker]);
+        let damage = if cheered { 3 } else { self.roll(3) as u8 };
+        battle.hearts[defender] = battle.hearts[defender].saturating_sub(damage);
+        let toward = if self.pets[defender].x >= self.pets[attacker].x { 1.0 } else { -1.0 };
+        let attack = if cheered { "special" } else { "fight" };
+        let taken = match damage {
+            0 => "wave",
+            3 => "dizzy",
+            _ => "bonk",
+        };
+        let miss = if damage == 0 { "Miss! " } else { "" };
+        self.pets[attacker].start(attack, held, &hearts(battle.hearts[attacker]));
+        self.pets[defender].start(taken, held, &(miss.to_string() + &hearts(battle.hearts[defender])));
+        battle.ticks_left = ROUND_TICKS;
+        self.pets[attacker].direction = toward;
+        self.pets[defender].direction = -toward;
+        battle.attacker = defender;
+        self.battle = Some(battle);
     }
 
     fn run_scene(&mut self, world: &World) {
@@ -987,6 +1285,15 @@ impl Brain {
 
     pub fn trick(&mut self, name: &str, world: &World) {
         let two = self.pet_count() == 2;
+        self.stop_battle();
+        if name == "battle" {
+            if two {
+                self.start_battle();
+            } else {
+                self.pets[0].start("love", secs(4), "I need a friend");
+            }
+            return;
+        }
         if name == "climb" {
             self.end_ride();
             if !self.climb(0, world) {
@@ -1001,6 +1308,10 @@ impl Brain {
         }
         if name == "special" || name == "special2" {
             self.signature(usize::from(name == "special2"));
+            return;
+        }
+        if name == "mischief" || name == "mischief2" {
+            self.mischief(usize::from(name == "mischief2"));
             return;
         }
         if let Some(act) = DUOS.iter().find(|known| **known == name) {
@@ -1074,8 +1385,9 @@ impl Brain {
     fn free(&self) -> bool {
         self.ride.is_none()
             && self.scene.is_none()
+            && self.battle.is_none()
             && self.pets[..self.pet_count()].iter().all(|pet| {
-                !pet.held && pet.act == "walk" && pet.target_x.is_none() && pet.fall_speed == 0.0
+                !pet.held && !pet.flung && pet.act == "walk" && pet.target_x.is_none() && pet.fall_speed == 0.0
             })
     }
 
@@ -1177,17 +1489,26 @@ impl Brain {
         let count = self.pet_count();
         let riding = self.riding;
         let settings = &self.store.settings;
+        let marks = &mut self.marks;
         let crashed = self.pets[..count]
             .iter_mut()
             .enumerate()
             .filter(|(index, _)| !(riding && *index == 1))
             .filter_map(|(index, pet)| {
+                if pet.flung && !pet.held {
+                    let style = style(&settings.skins[index]);
+                    if let Some((x, y)) = fly(pet, settings.size, world, style) {
+                        marks.push(("crack", x, y));
+                    }
+                    return None;
+                }
                 step(pet, settings, world, settings.skins[index] == "dragon").then_some(index)
             })
             .collect();
 
         self.run_ride();
         self.run_scene(world);
+        self.run_battle();
         if count == 2 && !self.riding {
             self.run_pair();
         }
@@ -1227,14 +1548,14 @@ impl Brain {
     /// Facing, hugging and bumping into each other.
     fn run_pair(&mut self) {
         // A story places and turns the buddies itself.
-        if self.scene.is_some() {
+        if self.scene.is_some() || self.battle.is_some() {
             self.bump_wait = secs(8);
             return;
         }
         let size = self.store.settings.size;
         let gap = self.pets[1].x - self.pets[0].x;
         let level = (self.pets[1].y - self.pets[0].y).abs() < 10.0;
-        let settled = self.pets.iter().all(|pet| pet.target_x.is_none() && !pet.held);
+        let settled = self.pets.iter().all(|pet| pet.target_x.is_none() && !pet.held && !pet.flung);
         let together = |act: &str| {
             matches!(act, "fight" | "hug" | "highfive" | "dance" | "sing" | "special" | "singed")
         };
@@ -1380,6 +1701,106 @@ mod tests {
             brain.tick(&world);
             assert_ne!(brain.pets[0].act, "bonk");
         }
+    }
+
+    #[test]
+    fn a_battle_has_a_winner_and_ignores_hook_events() {
+        let mut brain = brain();
+        let world = world(vec![]);
+        brain.trick("battle", &world);
+        until(&mut brain, &world, |b| b.pets.iter().any(|pet| pet.act == "fight"));
+        brain.react("done");
+        assert!(brain.battle.is_some());
+        // The finishing hit is shown before the result.
+        until(&mut brain, &world, |b| b.pets.iter().any(|pet| pet.say == hearts(0)));
+        until(&mut brain, &world, |b| b.pets.iter().any(|pet| pet.say == "I win!"));
+        until(&mut brain, &world, |b| b.pets.iter().all(|pet| pet.act == "hug"));
+        assert!(brain.battle.is_none());
+    }
+
+    #[test]
+    fn cheering_powers_up_and_a_permission_prompt_stops_the_battle() {
+        let mut brain = brain();
+        let world = world(vec![]);
+        brain.trick("battle", &world);
+        brain.grab(1, true);
+        brain.grab(1, false);
+        brain.poke(1);
+        let clicked_at = brain.pets[1].x;
+        run(&mut brain, &world, secs(1));
+        assert_eq!(brain.pets[1].x, clicked_at);
+        until(&mut brain, &world, |b| b.pets[1].act == "special");
+        brain.react("permission");
+        assert!(brain.battle.is_none());
+        assert!(brain.pets.iter().all(|pet| pet.act == "alert"));
+    }
+
+    fn throw(brain: &mut Brain, speed_x: f64, speed_y: f64) {
+        brain.grab(0, true);
+        brain.pets[0].x = 600.0;
+        brain.pets[0].y = 400.0;
+        brain.grab(0, false);
+        brain.fling(0, speed_x, speed_y);
+    }
+
+    #[test]
+    fn every_thrown_character_comes_to_rest_on_the_screen() {
+        for skin in SKINS {
+            let mut brain = brain();
+            let world = world(vec![]);
+            brain.store.settings.skins[0] = skin.to_string();
+            throw(&mut brain, 200.0, -200.0);
+            assert!(brain.pets[0].flung, "{skin}");
+            for _ in 0..secs(30) {
+                brain.tick(&world);
+                let pet = &brain.pets[0];
+                assert!((0.0..=1500.0 - SIZE).contains(&pet.x), "{skin} x={}", pet.x);
+                assert!((30.0..=900.0 - SIZE).contains(&pet.y), "{skin} y={}", pet.y);
+                if !pet.flung {
+                    break;
+                }
+            }
+            assert!(!brain.pets[0].flung, "{skin} is still flying");
+            assert_eq!(brain.pets[0].y, 900.0 - SIZE, "{skin}");
+        }
+    }
+
+    #[test]
+    fn a_slow_release_is_only_a_drop() {
+        let mut brain = brain();
+        throw(&mut brain, 2.0, 2.0);
+        assert!(!brain.pets[0].flung);
+    }
+
+    #[test]
+    fn a_koala_grabs_the_wall_and_a_hard_hit_cracks_the_screen_once() {
+        let mut brain = brain();
+        let world = world(vec![]);
+        brain.store.settings.skins[0] = "koala".into();
+        throw(&mut brain, -60.0, -10.0);
+        until(&mut brain, &world, |b| b.pets[0].say == "Hugging the wall");
+        let held_at = (brain.pets[0].x, brain.pets[0].y);
+        run(&mut brain, &world, secs(2));
+        assert_eq!((brain.pets[0].x, brain.pets[0].y), held_at);
+        until(&mut brain, &world, |b| !b.pets[0].flung);
+        assert_eq!(brain.marks.iter().filter(|mark| mark.0 == "crack").count(), 1);
+    }
+
+    #[test]
+    fn every_character_has_its_own_mischief() {
+        let marks: std::collections::HashSet<&str> = SKINS.iter().map(|skin| style(skin).mark).collect();
+        assert_eq!(marks.len(), SKINS.len());
+        let page = include_str!("../../src/fx.html");
+        for mark in marks.iter().copied().chain([style("custom:me").mark]) {
+            assert!(page.contains(&format!("{mark}:")), "fx.html cannot draw {mark}");
+        }
+        let mut brain = brain();
+        let world = world(vec![]);
+        brain.trick("mischief", &world);
+        assert_eq!(brain.marks.len(), 1);
+        brain.toggle_pomodoro();
+        brain.trick("mischief", &world);
+        assert_eq!(brain.marks.len(), 1);
     }
 
     #[test]

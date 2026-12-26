@@ -15,7 +15,7 @@ use std::{
     path::PathBuf,
     sync::Mutex,
     thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{
     menu::MenuBuilder, tray::TrayIconBuilder, AppHandle, LogicalPosition, LogicalSize, Manager,
@@ -194,10 +194,18 @@ fn ready(window: WebviewWindow, shared: State<Mutex<Shared>>) {
 }
 
 #[tauri::command]
-fn hold(held: bool, window: WebviewWindow, shared: State<Mutex<Shared>>) {
+fn hold(
+    held: bool,
+    throw: Option<(f64, f64)>,
+    window: WebviewWindow,
+    shared: State<Mutex<Shared>>,
+) {
     let index = pet_index(&window);
     let mut shared = shared.lock().unwrap();
     shared.brain.grab(index, held);
+    if let Some((speed_x, speed_y)) = throw.filter(|_| !held) {
+        shared.brain.fling(index, speed_x, speed_y);
+    }
     let pet = &shared.brain.pets[index];
     eprintln!("pet{index} held={held} at x={:.0} y={:.0}", pet.x, pet.y);
 }
@@ -315,24 +323,31 @@ fn action(name: String, app: AppHandle) {
     do_action(&app, &name);
 }
 
-/// A short screen-wide effect. The window ignores the mouse and Rust always closes it.
-fn screen_effect(app: &AppHandle, script: String) {
+/// Draws a screen-wide effect. The window ignores the mouse, and `animate` hides it once
+/// `until` passes.
+fn screen_effect(app: &AppHandle, script: String, lasts: Duration, until: &mut Option<Instant>) {
     let Some(overlay) = app.get_webview_window("fx") else {
         return;
     };
     // Never cover the screen unless clicks are sure to pass through.
     if let Err(error) = overlay.set_ignore_cursor_events(true) {
-        eprintln!("refresh effect skipped, click-through failed: {error}");
+        eprintln!("screen effect skipped, click-through failed: {error}");
         return;
     }
     let _ = overlay.eval(script);
     let _ = overlay.show();
-    thread::spawn(move || {
-        thread::sleep(Duration::from_millis(800));
-        if let Err(error) = overlay.hide() {
-            eprintln!("could not hide the effect window: {error}");
-        }
-    });
+    let end = Instant::now() + lasts;
+    *until = Some(until.map_or(end, |current| current.max(end)));
+}
+
+fn hide_effects(app: &AppHandle) {
+    let Some(overlay) = app.get_webview_window("fx") else {
+        return;
+    };
+    let _ = overlay.eval("clear()");
+    if let Err(error) = overlay.hide() {
+        eprintln!("could not hide the effect window: {error}");
+    }
 }
 
 /// Which event an app coming to the front should raise for this kind of user.
@@ -365,6 +380,7 @@ fn animate(app: AppHandle) {
     let mut mouse = (-1.0, -1.0);
     let (mut busy, mut low) = (false, false);
     let mut powered = platform::plugged_in();
+    let mut effects_until: Option<Instant> = None;
     let scale = app.state::<Mutex<Shared>>().lock().unwrap().screen.scale;
 
     for tick in 0u64.. {
@@ -382,6 +398,8 @@ fn animate(app: AppHandle) {
         let mut moves = Vec::new();
         let mut crashes = Vec::new();
         let mut lightning = None;
+        let mut marks = Vec::new();
+        let hide_now;
         {
             let shared = app.state::<Mutex<Shared>>();
             let mut shared = shared.lock().unwrap();
@@ -465,6 +483,13 @@ fn animate(app: AppHandle) {
                     lightning = Some(format!("charger({plugged},{})", json!(points)));
                 }
             }
+            hide_now = hidden;
+            // Drained even when not shown, so marks never pile up for later.
+            for (kind, x, y) in std::mem::take(&mut shared.brain.marks) {
+                if !hidden && shared.brain.store.settings.refresh_effect {
+                    marks.push(format!("mark(\"{kind}\",{x:.0},{y:.0})"));
+                }
+            }
             let riding = shared.brain.riding;
             let unlocked = shared.brain.unlocked();
             for index in 0..LABELS.len() {
@@ -546,11 +571,20 @@ fn animate(app: AppHandle) {
                 ignoring[index] = !catch_mouse;
             }
         }
+        let short = Duration::from_millis(800);
         for (x, y) in crashes {
-            screen_effect(&app, format!("pulse({x:.0},{y:.0})"));
+            screen_effect(&app, format!("pulse({x:.0},{y:.0})"), short, &mut effects_until);
         }
         if let Some(script) = lightning {
-            screen_effect(&app, script);
+            screen_effect(&app, script, short, &mut effects_until);
+        }
+        for script in marks {
+            screen_effect(&app, script, Duration::from_secs(4), &mut effects_until);
+        }
+        // Ctrl+Alt+P clears the screen at once, for screen sharing.
+        if effects_until.is_some_and(|end| hide_now || Instant::now() >= end) {
+            hide_effects(&app);
+            effects_until = None;
         }
         thread::sleep(Duration::from_millis(TICK_MS));
     }
