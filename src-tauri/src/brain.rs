@@ -387,7 +387,7 @@ enum Path {
 }
 
 /// Where a body is, part way through a swing on a web tied to the top of the screen. It eases
-/// like a pendulum and pulls the web in at the bottom so it clears the floor.
+/// like a pendulum, and the web is pulled in as needed to lift it over the floor mid-swing.
 fn swing_point(area: Rect, size: f64, from: (f64, f64), to: (f64, f64), share: f64) -> (f64, f64) {
     let (half, hand) = (size / 2.0, size * 0.06);
     let anchor = ((from.0 + to.0) / 2.0 + half, area.top);
@@ -397,8 +397,12 @@ fn swing_point(area: Rect, size: f64, from: (f64, f64), to: (f64, f64), share: f
     };
     let ((near, start), (far, end)) = (polar(from), polar(to));
     let eased = (1.0 - (share * std::f64::consts::PI).cos()) / 2.0;
-    let length = (near + (far - near) * eased) * (1.0 - 0.2 * (eased * std::f64::consts::PI).sin());
     let angle = start + (end - start) * eased;
+    let lowest = area.top + area.height - size + hand - size * 1.5 * (share * std::f64::consts::PI).sin();
+    let mut length = near + (far - near) * eased;
+    if angle.sin() > 0.01 {
+        length = length.min((lowest - anchor.1) / angle.sin());
+    }
     (
         (anchor.0 + length * angle.cos() - half).clamp(area.left, (area.left + area.width - size).max(area.left)),
         (anchor.1 + length * angle.sin() - hand).clamp(area.top, (area.top + area.height - size).max(area.top)),
@@ -1296,7 +1300,8 @@ impl Brain {
         // fx.html has one window, on one screen at a time, so a second buddy on another monitor
         // goes without lines instead of dragging the first one's across.
         let owner = usize::from(self.pet_count() == 2 && self.store.settings.skins[1] == "spiderkid");
-        let roped = index == owner || self.same_screen();
+        // With screen effects off nothing draws a line, so nothing may hang from one.
+        let roped = self.store.settings.refresh_effect && (index == owner || self.same_screen());
 
         let corner = (near(from.0, left) || near(from.0, right)) && near(from.1, top);
         let (favourite, cry) = shortcut(&skin);
@@ -2923,6 +2928,47 @@ mod tests {
                 }
             }
             assert!(swings > 0 && hangs == 1, "seed {seed}: {swings} swings, {hangs} hangs");
+        }
+    }
+
+    #[test]
+    fn a_web_swing_lifts_off_the_floor_on_any_screen() {
+        for (width, height) in [(1920.0, 1050.0), (1512.0, 944.0), (1100.0, 700.0), (2560.0, 700.0)] {
+            let area = Rect { left: 100.0, top: 30.0, width, height };
+            let (right, floor) = (area.left + width - SIZE, area.top + height - SIZE);
+            let (bottom_left, bottom_right) = ((area.left, floor), (right, floor));
+            let (top_left, top_right) = ((area.left, area.top), (right, area.top));
+            for (from, to) in [
+                (bottom_left, bottom_right),
+                (bottom_right, bottom_left),
+                (top_left, top_right),
+                (bottom_left, top_right),
+                (top_right, bottom_left),
+                ((600.0, floor), top_left),
+            ] {
+                let at = |share| swing_point(area, SIZE, from, to, share);
+                for (share, end) in [(0.0, from), (1.0, to)] {
+                    let point = at(share);
+                    assert!((point.0 - end.0).abs() < 2.0 && (point.1 - end.1).abs() < 2.0, "{point:?} is not {end:?}");
+                }
+                assert!(at(0.5).1 <= floor - SIZE, "slides along the floor on {width}x{height} {from:?}->{to:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_hangs_from_a_line_with_screen_effects_off() {
+        let world = world(vec![]);
+        for seed in 0..10 {
+            let mut brain = brain();
+            brain.random = seed * 7919 + 1;
+            brain.store.settings.refresh_effect = false;
+            brain.store.settings.skins[0] = "spiderkid".into();
+            brain.trick("tour", &world);
+            while brain.pets[0].tour.is_some() {
+                brain.tick(&world);
+                assert!(brain.ropes.is_empty() && brain.pets.iter().all(|pet| pet.act != "zip"));
+            }
         }
     }
 
