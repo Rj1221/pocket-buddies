@@ -1,6 +1,6 @@
 [package]
 name = "desktop-pet"
-version = "0.1.0"
+version = "0.1.1"
 license = "MIT"
 description = "Chubby companions that live on your screen"
 edition = "2021"
