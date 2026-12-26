@@ -130,6 +130,16 @@
         + '<ellipse rx="22" ry="7" fill="#000" opacity=".35"/><path d="M0 0 V-190" stroke="#9a6a3a" stroke-width="9" stroke-linecap="round"/>'
         + '<path d="M-14 -182 L0 -224 L14 -182 Z" fill="#dfe3ee" stroke="#6b7280" stroke-width="2"/><path d="M-11 -176 H11" stroke="#ff5d5d" stroke-width="9" stroke-linecap="round"/></g>';
     }),
+    // Giant three-toed footprints walking across.
+    tracks: (w, h) => {
+      const from = between(h * 0.35, h * 0.7);
+      return some(6, (i) => {
+        const x = w * (i + 0.5) / 6;
+        const y = from + (i % 2 ? 80 : -80);
+        return `<g transform="translate(${x} ${y}) rotate(${90 + between(-10, 10)})" fill="#3f7d3a" opacity=".8">`
+          + '<ellipse cy="20" rx="34" ry="30"/><path d="M-44 -6 L-36 -52 L-18 -12 Z M-13 -16 L0 -68 L13 -16 Z M44 -6 L36 -52 L18 -12 Z"/></g>';
+      });
+    },
     photos: (w, h) => some(6, () => {
       const x = between(40, w - 220);
       const y = between(80, h - 240);

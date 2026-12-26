@@ -33,7 +33,7 @@ pub const ROLES: &[&str] =
     &["developer", "designer", "manager", "student", "writer", "gamer", "other"];
 pub const SKINS: &[&str] = &[
     "panda", "calico", "bunny", "shiba", "redpanda", "fox", "bear", "koala", "dragon", "pandakid",
-    "bunnykid", "cat", "boy", "girl", "neutral",
+    "bunnykid", "cat", "boy", "girl", "neutral", "dino",
 ];
 
 const SONGS: &[&str] = &[
@@ -82,6 +82,7 @@ fn script(skin: &str) -> Script {
         "bear" => story("My honey!", ("eat", "Just a taste"), Actor, ("eat", "All mine!"), ("sad", "So sticky...")),
         "koala" => story("My tree.", ("sit", "Can I join?"), No, ("nap", "Zzz"), ("nap", "")),
         "pandakid" => story("Lollipop!", ("cheer", "Share it!"), Friend, ("hug", "Okay, we share"), ("hug", "")),
+        "dino" => story("STOMP!", ("fly", "Earthquake!"), No, ("cheer", "Big feet!"), ("dizzy", "Still shaking")),
         "bunnykid" => story("Big bubble!", ("splat", "Ewww!"), Friend, ("love", "Sorry!"), ("cheer", "Got you back!")),
         _ => story("Watch this!", ("cheer", "Wow!"), No, ("love", ""), ("love", "")),
     }
@@ -149,6 +150,7 @@ fn style(skin: &str) -> Style {
         "girl" => s(0.55, 0.7, ("fly", "Wheee!"), ("dance", "Ten out of ten"), "sparkle", "Glitter bomb!"),
         "neutral" => s(0.45, 1.0, ("stunt", "Action shot!"), ("wave", "Did you get that?"), "photos", "Say cheese!"),
         "pandakid" => s(0.72, 0.9, ("roll", "Again again!"), ("cheer", "One more!"), "candy", "Candy rain!"),
+        "dino" => s(0.25, 1.6, ("run", "Rawr-wee!"), ("cheer", "STOMP!"), "tracks", "Dino stomp!"),
         "bunnykid" => s(0.68, 0.6, ("balloon", "I'm a bubble!"), ("splat", "Pop!"), "gum", "Gum bubble!"),
         _ => s(0.5, 1.0, ("stunt", "Whoa!"), ("dizzy", "Phew"), "confetti", "Surprise!"),
     }
@@ -292,6 +294,8 @@ pub struct Store {
     pub morning_day: i64,
     pub counts: Counts,
     pub claimed: Vec<String>,
+    /// Times today the buddies were hidden right after starting something on their own.
+    pub hides_today: u32,
 }
 
 impl Store {
@@ -677,6 +681,8 @@ pub struct Brain {
     pub strike: Option<bool>,
     /// (kind, x, y) of marks to draw on the screen.
     pub marks: Vec<(&'static str, f64, f64)>,
+    /// Ticks since the buddies last started something on their own.
+    since_show: u32,
     /// (focusing, ticks left)
     pub pomodoro: Option<(bool, u32)>,
 }
@@ -711,6 +717,7 @@ impl Brain {
             pomodoro: None,
             strike: None,
             marks: Vec::new(),
+            since_show: u32::MAX,
         }
     }
 
@@ -850,6 +857,7 @@ impl Brain {
             self.store.day = day;
             self.store.counts = Counts::default();
             self.store.claimed.clear();
+            self.store.hides_today = 0;
         }
         if minute == self.last_minute {
             return;
@@ -1370,6 +1378,27 @@ impl Brain {
             .collect();
     }
 
+    /// Hiding them straight after a show means it got in the way. A hide at any other time is
+    /// most likely a meeting, so it does not count.
+    pub fn hidden_by_user(&mut self) {
+        if self.since_show < secs(8) {
+            self.store.hides_today += 1;
+        }
+    }
+
+    /// Hidden often enough today that they stop starting things. Reminders still come.
+    pub fn quiet(&self) -> bool {
+        self.store.hides_today >= 3
+    }
+
+    pub fn wake(&mut self) {
+        self.store.hides_today = 0;
+    }
+
+    fn may_interrupt(&self) -> bool {
+        !self.quiet() && !self.focusing()
+    }
+
     pub fn focusing(&self) -> bool {
         matches!(self.pomodoro, Some((true, _)))
     }
@@ -1392,7 +1421,7 @@ impl Brain {
     }
 
     fn entertain(&mut self, world: &World) {
-        if !self.store.settings.entertain || self.focusing() || !self.free() {
+        if !self.store.settings.entertain || !self.may_interrupt() || !self.free() {
             return;
         }
         if self.next_show > 0 {
@@ -1405,6 +1434,7 @@ impl Brain {
             _ => (30, 30),
         };
         self.next_show = secs(shortest + self.roll(spread) as u32);
+        self.since_show = 0;
         const SOLO: &[&str] = &[
             "dance", "sing", "stunt", "bike", "car", "swing", "skate", "balloon", "read", "run",
             "sit", "wave", "love", "climb", "chase", "roll", "bamboo", "nap", "guitar", "kite",
@@ -1478,6 +1508,7 @@ impl Brain {
     /// Returns the buddies that just hit the ground hard.
     pub fn tick(&mut self, world: &World) -> Vec<usize> {
         self.timers();
+        self.since_show = self.since_show.saturating_add(1);
         if self.free() && !self.queue.is_empty() {
             if let Some(name) = self.queue.pop_front() {
                 self.trick(name, world);
@@ -1801,6 +1832,27 @@ mod tests {
         brain.toggle_pomodoro();
         brain.trick("mischief", &world);
         assert_eq!(brain.marks.len(), 1);
+    }
+
+    #[test]
+    fn hiding_straight_after_shows_keeps_them_quiet_for_the_day() {
+        let mut brain = brain();
+        brain.hidden_by_user();
+        assert_eq!(brain.store.hides_today, 0, "a hide with no show before it is a meeting");
+        for _ in 0..3 {
+            brain.since_show = 0;
+            brain.hidden_by_user();
+        }
+        assert!(brain.quiet() && !brain.may_interrupt());
+        brain.wake();
+        assert!(brain.may_interrupt());
+    }
+
+    #[test]
+    fn data_saved_by_the_released_app_still_loads() {
+        let old = r#"{"settings":{"version":2,"skins":["panda","boy"]},"xp":549,"todos":[{"text":"ship","done":false}]}"#;
+        let store: Store = serde_json::from_str(old).unwrap();
+        assert_eq!((store.xp, store.todos.len(), store.hides_today), (549, 1, 0));
     }
 
     #[test]

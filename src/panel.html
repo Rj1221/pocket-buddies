@@ -60,6 +60,7 @@
         <button class="act" data-action="pomodoro">⏱️ Start / stop focus timer</button>
       </div>
     </div>
+    <div class="card" id="quiet" hidden>🤫 You hid them a few times, so they are keeping to themselves today. <button class="act" data-action="wake">Wake them up</button></div>
     <h3>Today's missions <small>(+30 XP each)</small></h3>
     <div id="missions"></div>
     <small>Right-click a buddy to open this window again. Ctrl+Alt+P hides them for meetings.</small>
@@ -161,7 +162,7 @@
   const NUMBERS = ['size', 'speed', 'flight_height', 'big_drop', 'water_minutes', 'break_minutes'];
   const CHECKS = ['two_pets', 'entertain', 'sound', 'refresh_effect'];
   const WEAR = { hat: 2, glasses: 3, cape: 4, crown: 6 };
-  const LABELS = { boy: 'Boy', girl: 'Girl', neutral: 'Neutral', cat: 'Cat', panda: 'Panda', calico: 'Calico cat', redpanda: 'Red panda', pandakid: 'Panda hoodie kid', bunnykid: 'Bunny hoodie kid', calm: 'Calm', normal: 'Normal', party: 'Party', special: '✨ Signature move', zap: '⚡ Charger in', drained: '🔌 Charger out' };
+  const LABELS = { boy: 'Boy', girl: 'Girl', neutral: 'Neutral', cat: 'Cat', panda: 'Panda', calico: 'Calico cat', redpanda: 'Red panda', pandakid: 'Panda hoodie kid', bunnykid: 'Bunny hoodie kid', dino: 'Dinosaur', calm: 'Calm', normal: 'Normal', party: 'Party', special: '✨ Signature move', zap: '⚡ Charger in', drained: '🔌 Charger out' };
   let state;
   let settings;
   let todos = [];
@@ -245,6 +246,7 @@
   }
 
   function drawStatus() {
+    $('quiet').hidden = !state.quiet;
     $('hello').textContent = settings.user_name ? `Hello, ${settings.user_name}!` : 'Hello!';
     $('level').textContent = `Level ${state.level} · ${state.store.xp} XP`;
     $('timer').textContent = state.pomodoro ? `${state.pomodoro.focusing ? 'Focus' : 'Break'}: ${state.pomodoro.minutes} min left` : '';

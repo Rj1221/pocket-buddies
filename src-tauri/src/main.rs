@@ -248,6 +248,7 @@ fn get_state(shared: State<Mutex<Shared>>) -> Value {
     json!({
         "store": brain.store,
         "level": brain.level(),
+        "quiet": brain.quiet(),
         "unlocked": brain.unlocked(),
         "missions": brain.missions(),
         "skins": SKINS.iter().map(|skin| skin.to_string()).chain(custom).collect::<Vec<_>>(),
@@ -300,7 +301,13 @@ fn do_action(app: &AppHandle, name: &str) {
             save_store(&shared.brain.store);
             app.exit(0);
         }
-        "toggle" => shared.hidden = !shared.hidden,
+        "toggle" => {
+            shared.hidden = !shared.hidden;
+            if shared.hidden {
+                shared.brain.hidden_by_user();
+            }
+        }
+        "wake" => shared.brain.wake(),
         "feed" => shared.brain.feed(),
         "water" => shared.brain.drank_water(),
         "pomodoro" => shared.brain.toggle_pomodoro(),
