@@ -315,7 +315,7 @@
   body[data-mood="plane"] .arm-l { transform: rotate(110deg); } body[data-mood="plane"] .arm-r { animation: wave-r .5s ease-in-out infinite alternate; }
   body[data-mood="boat"] .arm-r { transform: rotate(-60deg); }
   body[data-mood="plane"] .set { transform-origin: 40px 90px; animation: soar 1.2s steps(10) infinite alternate; }
-  body[data-mood="boat"] .set > :not(.p-boat) { transform-origin: 40px 96px; animation: rock 1.4s steps(8) infinite alternate; }
+  body[data-mood="boat"] .set > :not(.p-boat, #passenger) { transform-origin: 40px 96px; animation: rock 1.4s steps(8) infinite alternate; }
   .prop-spin { transform-box: fill-box; transform-origin: center; animation: blade .25s steps(2) infinite; }
   .swell { animation: swell 1.2s steps(10) infinite; } .swell.back { animation-duration: 2s; animation-direction: reverse; }
   @keyframes soar { from { transform: translateY(3px) rotate(3deg); } to { transform: translateY(-5px) rotate(-5deg); } }

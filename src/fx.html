@@ -316,6 +316,8 @@
   };
 
   // The dance floor is where the buddies are: a pool of light there and no bars behind them.
+  // Ends a party or a sea without touching whatever else is on screen.
+  const lightsOff = () => { lights.innerHTML = ''; };
   function party(x, y) {
     const colours = ['#ff4fa3', '#4fd8ff', '#ffe14f', '#8dff6a', '#b57bff', '#ff8c4f'];
     const pick = (i) => colours[i % colours.length];
@@ -343,7 +345,7 @@
   };
   function sea(kind, floor) {
     const [top, deep, floating] = SEAS[kind] || SEAS.sea_custom;
-    const surface = Math.min(floor, innerHeight) - 62;
+    const surface = Math.min(floor, innerHeight - 24);
     const depth = innerHeight - surface;
     const wave = (colour, lift) => `<svg width="100%" height="${depth + 20}" viewBox="0 0 1600 ${depth + 20}" preserveAspectRatio="none"><path fill="${colour}" d="M0 20 ${some(16, () => `q25 ${-lift} 50 0 t50 0 `)}V${depth + 20} H0 Z"/></svg>`;
     lights.innerHTML = `<div style="position:absolute;left:0;right:0;top:${surface - 20}px;bottom:0;overflow:hidden;opacity:.82">`

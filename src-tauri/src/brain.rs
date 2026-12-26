@@ -2046,16 +2046,18 @@ impl Brain {
     }
 
     /// Fills the bottom of the screen while they sail, and drains it when they stop.
-    fn tide(&mut self) {
-        let sailing = self.pets[0].act == "boat" && !self.pets[0].held && !self.unasked;
+    fn tide(&mut self, world: &World) {
+        let size = self.store.settings.size;
+        let pet = &self.pets[0];
+        let floor = world.around(pet.x + size / 2.0, pet.y + size / 2.0, size).floor;
+        let sailing = pet.act == "boat" && !pet.held && !self.unasked && pet.y + size >= floor - 4.0;
         if sailing == self.afloat {
             return;
         }
         self.afloat = sailing;
-        let half = self.store.settings.size / 2.0;
-        let (x, feet) = (self.pets[0].x + half, self.pets[0].y + self.store.settings.size);
+        let surface = floor - (size * 0.35).max(40.0);
         let kind = if sailing { sea_of(&self.store.settings.skins[0]) } else { "sea_off" };
-        self.marks.push((kind, x, feet));
+        self.marks.push((kind, self.pets[0].x + size / 2.0, surface));
     }
 
     /// While focusing, each buddy goes to the bottom right of its own screen and stays there.
@@ -2141,6 +2143,7 @@ impl Brain {
             self.pets[1].start(other, secs(5), "");
             if RIDES.contains(&choice) || matches!(choice, "dance" | "sing") {
                 self.pets[0].start(ACTS.iter().find(|act| **act == choice).unwrap_or(&"dance"), secs(6), "");
+                self.unasked = true;
                 return;
             }
         }
@@ -2240,7 +2243,7 @@ impl Brain {
         self.run_scene(world);
         self.run_battle();
         self.run_party();
-        self.tide();
+        self.tide(world);
         if self.focusing() {
             self.sit_quietly(world);
         }
@@ -2901,6 +2904,7 @@ mod tests {
 
         // A boat of their own choosing stays in their own little window.
         brain.marks.clear();
+        brain.store.settings.two_pets = true;
         brain.store.settings.entertain = true;
         brain.store.settings.pace = "party".into();
         for _ in 0..secs(1200) {

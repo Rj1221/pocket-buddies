@@ -691,6 +691,13 @@ fn animate(app: AppHandle) {
             }
         }
         let short = Duration::from_millis(800);
+        if lights_off {
+            if let Some(overlay) = app.get_webview_window("fx") {
+                let _ = overlay.eval("lightsOff()");
+            }
+            // Whatever else is drawn gets its few seconds, then the window goes.
+            effects_until = effects_until.map(|end| end.min(Instant::now() + Duration::from_secs(4)));
+        }
         for (area, x, y) in crashes {
             screen_effect(&app, area, format!("pulse({x:.0},{y:.0})"), short, &mut effects_until);
         }
@@ -701,7 +708,7 @@ fn animate(app: AppHandle) {
             screen_effect(&app, area, script, lasts, &mut effects_until);
         }
         // Ctrl+Alt+P clears the screen at once, for screen sharing.
-        if effects_until.is_some_and(|end| hide_now || lights_off || Instant::now() >= end) {
+        if effects_until.is_some_and(|end| hide_now || Instant::now() >= end) {
             hide_effects(&app);
             effects_until = None;
         }
