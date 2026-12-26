@@ -22,8 +22,9 @@ Download the installer from the [Releases](../../releases) page.
 
 The app is not code-signed yet, so your computer warns you the first time:
 
-- **macOS:** drag it to Applications. If macOS says it is damaged or cannot be opened, run
-  `xattr -dr com.apple.quarantine "/Applications/Pocket Buddies.app"` in Terminal.
+- **macOS:** drag it to Applications and open it once. macOS blocks it, so go to **System Settings →
+  Privacy & Security**, scroll down and choose **Open Anyway**. If macOS instead says the app is
+  damaged, run `xattr -dr com.apple.quarantine "/Applications/Pocket Buddies.app"` in Terminal.
 - **Windows:** on the blue SmartScreen window, choose **More info → Run anyway**.
 
 Windows support is new and has had far less testing than macOS. Please report problems.
