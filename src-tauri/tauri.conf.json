@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Pocket Buddies",
   "identifier": "io.github.pocketbuddies",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "build": {
     "frontendDist": "../src"
   },
