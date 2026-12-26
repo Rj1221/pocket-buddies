@@ -1803,6 +1803,10 @@ impl Brain {
                 return;
             }
         }
+        // A signature story needs both, and starting one unasked must not pull a buddy across.
+        if choice == "special" && !self.same_screen() {
+            choice = "stunt";
+        }
         // Take turns, so both characters get to tell their story.
         if choice == "special" && self.roll(2) == 1 {
             choice = "special2";
@@ -2333,6 +2337,24 @@ mod tests {
             results[result as usize] += 1;
         }
         assert!(results[1] > 0 && results[2] > 0, "{results:?}");
+    }
+
+    #[test]
+    fn their_own_shows_never_pull_a_buddy_off_its_monitor() {
+        let mut brain = brain();
+        brain.store.settings.entertain = true;
+        brain.store.settings.pace = "party".into();
+        let mut both = world(vec![]);
+        both.screens = vec![
+            Rect { left: 0.0, top: 30.0, width: 1500.0, height: 870.0 },
+            Rect { left: 1500.0, top: 30.0, width: 1920.0, height: 870.0 },
+        ];
+        brain.pets[0].x = 300.0;
+        brain.pets[1].x = 2500.0;
+        for tick in 0..secs(600) {
+            brain.tick(&both);
+            assert_eq!((brain.screen_of(0), brain.screen_of(1)), (0, 1), "tick {tick} {}", brain.pets[0].act);
+        }
     }
 
     #[test]

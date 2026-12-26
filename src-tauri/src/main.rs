@@ -45,10 +45,10 @@ struct Shared {
     sent: [String; 2],
 }
 
-fn read_screens(app: &AppHandle) -> Vec<Screen> {
-    let Ok(Some(primary)) = app.primary_monitor() else {
-        return Vec::new();
-    };
+/// The main monitor's scale and every monitor, the main one first.
+fn read_screens(app: &AppHandle) -> Option<(f64, Vec<Screen>)> {
+    let primary = app.primary_monitor().ok()??;
+    let scale = primary.scale_factor();
     let mut monitors = vec![primary];
     // Windows stays on the main monitor: monitors with different scaling do not share one space there.
     if cfg!(not(windows)) {
@@ -56,7 +56,7 @@ fn read_screens(app: &AppHandle) -> Vec<Screen> {
         let others = app.available_monitors().unwrap_or_default();
         monitors.extend(others.into_iter().filter(|monitor| *monitor.position() != first));
     }
-    monitors
+    let screens = monitors
         .iter()
         .map(|monitor| {
             let scale = monitor.scale_factor();
@@ -71,7 +71,8 @@ fn read_screens(app: &AppHandle) -> Vec<Screen> {
                 full: rect(*monitor.position(), *monitor.size()),
             }
         })
-        .collect()
+        .collect();
+    Some((scale, screens))
 }
 
 fn usable(screens: &[Screen]) -> Vec<Rect> {
@@ -400,9 +401,10 @@ fn screen_effect(
         eprintln!("screen effect skipped, click-through failed: {error}");
         return;
     }
+    // Size before position: resizing moves the top edge on macOS.
     let moved = overlay
-        .set_position(LogicalPosition::new(area.left, area.top))
-        .and_then(|_| overlay.set_size(LogicalSize::new(area.width, area.height)));
+        .set_size(LogicalSize::new(area.width, area.height))
+        .and_then(|_| overlay.set_position(LogicalPosition::new(area.left, area.top)));
     if let Err(error) = moved {
         eprintln!("could not move the effect window: {error}");
     }
@@ -453,7 +455,7 @@ fn animate(app: AppHandle) {
     let (mut busy, mut low) = (false, false);
     let mut powered = platform::plugged_in();
     let mut effects_until: Option<Instant> = None;
-    let scale = app.state::<Mutex<Shared>>().lock().unwrap().scale;
+    let mut scale = app.state::<Mutex<Shared>>().lock().unwrap().scale;
 
     for tick in 0u64.. {
         // Listing windows is far costlier than a tick, so about 3 times a second is enough.
@@ -468,7 +470,7 @@ fn animate(app: AppHandle) {
         // Asked outside the lock below, because it starts a process and a drag must not wait for it.
         let battery = (tick % 4000 == 100).then(platform::battery_low);
         // Monitors get plugged in and pulled out. Asked outside the lock, like the battery.
-        let screens = (tick % 66 == 33).then(|| read_screens(&app));
+        let screens = (tick % 66 == 33).then(|| read_screens(&app)).flatten();
         let mut moves = Vec::new();
         let mut crashes = Vec::new();
         let mut lightning = None;
@@ -477,8 +479,9 @@ fn animate(app: AppHandle) {
         {
             let shared = app.state::<Mutex<Shared>>();
             let mut shared = shared.lock().unwrap();
-            if let Some(screens) = screens.filter(|screens| !screens.is_empty()) {
-                shared.screens = screens;
+            if let Some((main_scale, screens)) = screens {
+                scale = main_scale;
+                (shared.scale, shared.screens) = (main_scale, screens);
             }
 
             if tick % 10 == 0 {
@@ -717,11 +720,7 @@ fn main() {
             fs::create_dir_all(data_dir().join("characters"))?;
             // Events from while the app was closed are stale.
             take_events();
-            let scale = app.primary_monitor()?.ok_or("no primary monitor")?.scale_factor();
-            let screens = read_screens(app.handle());
-            if screens.is_empty() {
-                return Err("no monitor".into());
-            }
+            let (scale, screens) = read_screens(app.handle()).ok_or("no primary monitor")?;
             for screen in &screens {
                 eprintln!("screen full={:?} usable={:?}", screen.full, screen.usable);
             }
