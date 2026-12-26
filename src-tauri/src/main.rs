@@ -286,6 +286,7 @@ fn get_state(shared: State<Mutex<Shared>>) -> Value {
         "store": brain.store,
         "level": brain.level(),
         "quiet": brain.quiet(),
+        "calm": brain.calm,
         "items": ITEMS,
         "stage": brain.stage(),
         "unlocked": brain.unlocked(),
@@ -362,6 +363,7 @@ fn do_action(app: &AppHandle, name: &str) {
             }
         }
         "wake" => shared.brain.wake(),
+        "calm" => shared.brain.toggle_calm(),
         "feed" => shared.brain.feed(),
         "water" => shared.brain.drank_water(),
         "pomodoro" => shared.brain.toggle_pomodoro(),
@@ -743,6 +745,7 @@ fn main() {
                 .text("surprise", "Surprise me")
                 .text("feed", "Feed")
                 .text("water", "I drank water")
+                .text("calm", "Focus mode on / off")
                 .text("pomodoro", "Start / stop focus timer")
                 .text("toggle", "Hide / show  (Ctrl+Alt+P)")
                 .separator()

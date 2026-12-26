@@ -68,6 +68,7 @@
       <div style="margin-top:10px">
         <button class="act" data-action="feed">🍙 Feed</button>
         <button class="act" data-action="water">💧 I drank water</button>
+        <button class="act" id="calm" data-action="calm">🧘 Focus mode</button>
         <button class="act" data-action="pomodoro">⏱️ Start / stop focus timer</button>
       </div>
     </div>
@@ -293,6 +294,8 @@
   function drawStatus() {
     $('quiet').hidden = !state.quiet;
     drawAlbum();
+    $('calm').classList.toggle('main', !!state.calm);
+    $('calm').textContent = state.calm ? '🧘 Focus mode is ON' : '🧘 Focus mode';
     const days = state.store.days;
     const next = { baby: `grown up on day 3`, grown: `legend on day 14`, legend: 'as big as it gets' }[state.stage];
     $('growth').textContent = `Day ${days} together · ${pretty(state.stage)} (${next})`;

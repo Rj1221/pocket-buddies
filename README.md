@@ -28,6 +28,8 @@ together, swing, sing, squabble and hug it out, and they cheer you on while you 
 - **Tic-tac-toe:** play your buddy from the dashboard. It can be beaten
 - **Favourites:** every character has its own food and pastime. The panda loves bamboo, the bunny
   wants carrots, the bear goes fishing
+- **Focus mode:** they walk to the corner and sit quietly. Only permission prompts, meetings and
+  health reminders reach you
 - **React:** pick one up, lift it high, drop it. A big fall ripples the whole screen. Plug the
   charger in and lightning strikes; pull it out and they run flat
 - **Ride together:** one starts pedalling, the other runs over and hops on

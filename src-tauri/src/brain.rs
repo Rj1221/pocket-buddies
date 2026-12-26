@@ -886,6 +886,8 @@ pub struct Brain {
     next_gift: u32,
     /// (year, month, date)
     today: (i32, u32, u32),
+    /// Focus mode: sit in a corner until switched off.
+    pub calm: bool,
     /// Monitors as of the last tick.
     screens: Vec<Rect>,
     /// (focusing, ticks left)
@@ -926,6 +928,7 @@ impl Brain {
             next_gift: secs(5 * 60),
             today: (0, 0, 0),
             screens: Vec::new(),
+            calm: false,
         }
     }
 
@@ -1078,6 +1081,10 @@ impl Brain {
             act = ACTS.iter().find(|known| **known == rule.act).copied().unwrap_or(act);
             say = &rule.say;
         }
+        // Only a permission prompt and health reminders get through to a focusing buddy.
+        if self.focusing() && !matches!(event, "permission" | "focus" | "water" | "break") {
+            return;
+        }
         if event == "hungry" && rule.is_none() {
             say = favourite(&self.store.settings.skins[0]).craving;
         }
@@ -1175,7 +1182,7 @@ impl Brain {
         } else if !(5..23).contains(&hour) && minute % 10 == 0 && !self.sleeping() {
             self.react("night");
         }
-        if new_day {
+        if new_day && !self.focusing() {
             let days = self.store.days;
             if days == GROWN_DAYS {
                 self.celebrate("confetti", "I grew up!");
@@ -1825,7 +1832,52 @@ impl Brain {
     }
 
     pub fn focusing(&self) -> bool {
-        matches!(self.pomodoro, Some((true, _)))
+        self.calm || matches!(self.pomodoro, Some((true, _)))
+    }
+
+    pub fn toggle_calm(&mut self) {
+        self.calm = !self.calm;
+        self.end_ride();
+        self.stop_battle();
+        self.scene = None;
+        self.queue.clear();
+        for index in 0..self.pet_count() {
+            let say = match (index, self.calm) {
+                (0, true) => "Shh... focus mode",
+                (0, false) => "Back to fun!",
+                _ => "",
+            };
+            self.pets[index].start("walk", 0, say);
+            self.pets[index].say_ticks = secs(3);
+        }
+    }
+
+    /// While focusing, each buddy goes to the bottom right of its own screen and stays there.
+    fn sit_quietly(&mut self, world: &World) {
+        let size = self.store.settings.size;
+        for index in 0..self.pet_count() {
+            let area = self.screens.get(self.screen_of(index)).copied().unwrap_or(Rect {
+                left: world.left,
+                top: world.top,
+                width: world.right - world.left,
+                height: world.floor - world.top,
+            });
+            // Side by side, so two on one screen do not sit on top of each other.
+            let corner = (area.left + area.width - size * (1.05 + index as f64 * 0.8)).max(area.left);
+            let pet = &mut self.pets[index];
+            // Anything other than walking is a reaction still playing out.
+            if pet.held || pet.flung || pet.fall_speed != 0.0 || pet.target_x.is_some() || pet.act != "walk" {
+                continue;
+            }
+            // On top of a window there is no way to the corner, so it sits where it is.
+            let on_window = !pet.airborne && pet.y + size < area.top + area.height - 4.0;
+            if !on_window && (pet.x - corner).abs() > 2.0 {
+                pet.target_x = Some(corner);
+            } else {
+                pet.start("sit", u32::MAX, "");
+                pet.direction = -1.0;
+            }
+        }
     }
 
     /// Jump on to the window that just came to the front, if the first buddy has nothing to do.
@@ -1900,14 +1952,15 @@ impl Brain {
         self.ticks = self.ticks.wrapping_add(1);
         let (water, rest) = (self.store.settings.water_minutes, self.store.settings.break_minutes);
         let quiet = self.focusing();
-        if water > 0 && !quiet {
+        let timed_focus = matches!(self.pomodoro, Some((true, _)));
+        if water > 0 && !timed_focus {
             self.water_left = self.water_left.saturating_sub(1);
             if self.water_left == 0 {
                 self.water_left = secs(water * 60);
                 self.react("water");
             }
         }
-        if rest > 0 && !quiet {
+        if rest > 0 && !timed_focus {
             self.break_left = self.break_left.saturating_sub(1);
             if self.break_left == 0 {
                 self.break_left = secs(rest * 60);
@@ -1974,6 +2027,9 @@ impl Brain {
         self.run_ride();
         self.run_scene(world);
         self.run_battle();
+        if self.focusing() {
+            self.sit_quietly(world);
+        }
         if count == 2 && !self.riding {
             self.run_pair();
         }
@@ -2013,7 +2069,7 @@ impl Brain {
     /// Facing, hugging and bumping into each other.
     fn run_pair(&mut self) {
         // A story places and turns the buddies itself.
-        if self.scene.is_some() || self.battle.is_some() {
+        if self.scene.is_some() || self.battle.is_some() || self.focusing() {
             self.bump_wait = secs(8);
             return;
         }
@@ -2493,6 +2549,34 @@ mod tests {
     }
 
     #[test]
+    fn focus_mode_keeps_both_in_the_corner_whatever_happens() {
+        let mut brain = brain();
+        brain.store.settings.entertain = true;
+        brain.store.settings.pace = "party".into();
+        let world = world(vec![]);
+        brain.toggle_calm();
+        run(&mut brain, &world, secs(20));
+        for tick in 0..secs(120) {
+            if tick % secs(5) == 0 {
+                for event in ["working", "done", "code_app", "plugged", "cpu_high"] {
+                    brain.react(event);
+                }
+            }
+            brain.tick(&world);
+            assert!(brain.pets.iter().all(|pet| pet.act == "sit"), "tick {tick}");
+        }
+        let right = 1500.0 - SIZE * 1.05;
+        assert!((brain.pets[0].x - right).abs() < 3.0 && brain.pets[1].x < brain.pets[0].x);
+
+        brain.react("permission");
+        assert_eq!(brain.pets[0].act, "alert");
+        until(&mut brain, &world, |b| b.pets[0].act == "sit");
+        brain.toggle_calm();
+        brain.tick(&world);
+        assert_eq!(brain.pets[0].act, "walk");
+    }
+
+    #[test]
     fn the_second_buddy_runs_over_and_rides_along() {
         let mut brain = brain();
         let world = world(vec![]);
@@ -2562,7 +2646,8 @@ mod tests {
         brain.bump_wait = secs(600);
         for _ in 0..secs(120) {
             brain.tick(&world);
-            assert_eq!(brain.pets[0].act, "walk");
+            // Walking to the corner or sitting in it, never a show or a reminder.
+            assert!(matches!(brain.pets[0].act, "walk" | "sit"), "{}", brain.pets[0].act);
         }
     }
 
