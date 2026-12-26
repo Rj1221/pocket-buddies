@@ -6,6 +6,7 @@ mod platform;
 
 use base64::Engine;
 use brain::{
+    sits_high, window_corner,
     look, nearest, snack, Brain, Rect, Settings, Store, Todo, World, ACTS, DUOS, EVENTS, ITEMS, ROLES, SKINS, TICK_MS,
 };
 use chrono::{Datelike, Timelike};
@@ -603,14 +604,27 @@ fn animate(app: AppHandle) {
                     marks.push((area, script, lasts));
                 }
             }
+            for rope in std::mem::take(&mut shared.brain.ropes) {
+                if !hidden && shared.brain.store.settings.refresh_effect {
+                    let (area, x1, y1) = on_screen(rope.from.0, rope.from.1);
+                    let (x2, y2) = (rope.to.0 - area.left, rope.to.1 - area.top);
+                    let script = format!(
+                        "rope(\"{}\",{x1:.0},{y1:.0},{x2:.0},{y2:.0},{},{})",
+                        rope.kind, rope.ms, rope.reel
+                    );
+                    marks.push((area, script, Duration::from_millis(rope.ms)));
+                }
+            }
             let riding = shared.brain.riding;
             let unlocked = shared.brain.unlocked();
             for index in 0..LABELS.len() {
                 // A passenger is drawn inside the driver's window.
                 let visible = !hidden && index < count && !(riding && index == 1);
                 let pet = &shared.brain.pets[index];
-                let floor = nearest(&now.screens, pet.x + size / 2.0, pet.y + size / 2.0)
-                    .map_or(now.floor, |index| now.screens[index].top + now.screens[index].height);
+                let screen = nearest(&now.screens, pet.x + size / 2.0, pet.y + size / 2.0)
+                    .map(|index| now.screens[index]);
+                let floor = screen.map_or(now.floor, |screen| screen.top + screen.height);
+                let top = screen.map_or(now.top, |screen| screen.top);
                 let act = look(pet, size, floor);
                 let face = if pet.direction < 0.0 { "left" } else { "right" };
                 let settings = &shared.brain.store.settings;
@@ -629,6 +643,7 @@ fn animate(app: AppHandle) {
                 };
                 let state = json!({
                     "act": act, "dir": face, "say": pet.say, "wear": wear,
+                    "side": pet.side, "high": sits_high(pet, size, top), "leap": pet.leaping,
                     "skin": settings.skins[index], "rider": rider,
                     "sound": settings.sound && index == 0 && !shared.brain.focusing(), "gaze": gaze,
                     "gift": index == 0 && shared.brain.store.gift_waiting,
@@ -643,7 +658,10 @@ fn animate(app: AppHandle) {
                     && cursor.1 >= pet.y
                     && cursor.1 <= pet.y + size;
                 let catch_mouse = pet.held || over_pet;
-                let position = (!pet.held).then(|| (pet.x - size * 0.25, pet.y - size * 0.5, size));
+                let position = (!pet.held).then(|| {
+                    let (x, y) = window_corner(pet, size, top);
+                    (x, y, size)
+                });
                 let art = (state != shared.sent[index])
                     .then(|| character_art(&settings.skins[index], act));
                 if art.is_some() {

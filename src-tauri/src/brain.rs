@@ -367,6 +367,84 @@ fn sea_of(skin: &str) -> &'static str {
 }
 
 // Speeds are in points per tick.
+/// Ways to get from one corner to another. Crawling follows the edge of the screen.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Path {
+    Crawl,
+    Rope,
+    Jump,
+    Float,
+    Fly,
+    Dangle,
+}
+
+struct Leg {
+    path: Path,
+    from: (f64, f64),
+    to: (f64, f64),
+    done: u32,
+    ticks: u32,
+}
+
+/// A round of one screen: every corner, in a random order.
+struct Tour {
+    area: Rect,
+    stops: Vec<(f64, f64)>,
+    leg: Option<Leg>,
+    dangled: bool,
+}
+
+/// A line strung across the screen for fx.html to draw, in screen points.
+pub struct Rope {
+    pub kind: &'static str,
+    pub from: (f64, f64),
+    pub to: (f64, f64),
+    /// Let out and pulled back in, for hanging from the ceiling.
+    pub reel: bool,
+    pub ms: u64,
+}
+
+/// The way each character likes best to cross the screen, and what it says doing it.
+fn shortcut(skin: &str) -> (Path, &'static str) {
+    match skin {
+        "dragon" => (Path::Fly, "Wings beat walking"),
+        "boy" => (Path::Rope, "Zipline!"),
+        "girl" => (Path::Float, "Up, up and away!"),
+        "neutral" => (Path::Rope, "Cable cam, rolling!"),
+        "cat" => (Path::Jump, "Pounce!"),
+        "panda" => (Path::Rope, "Bamboo express!"),
+        "calico" => (Path::Rope, "Lucky line!"),
+        "bunny" => (Path::Jump, "Super hop!"),
+        "shiba" => (Path::Jump, "Such zoom!"),
+        "redpanda" => (Path::Jump, "Tail first!"),
+        "fox" => (Path::Float, "Fox drift~"),
+        "bear" => (Path::Rope, "Honey line!"),
+        "koala" => (Path::Rope, "Slow vine..."),
+        "pandakid" => (Path::Jump, "Cannonball!"),
+        "bunnykid" => (Path::Float, "Bubble ride!"),
+        "dino" => (Path::Jump, "RAWR-leap!"),
+        _ => (Path::Rope, "Hang on!"),
+    }
+}
+
+/// The body sits at the top of its window rather than the bottom: near the top of the screen,
+/// and when hanging from the ceiling, where ears and tails need the room underneath.
+pub fn sits_high(pet: &Pet, size: f64, top: f64) -> bool {
+    pet.side == "top" || pet.y < top + size * 0.5
+}
+
+/// Top left of a buddy's window, which is 1.5 buddies square. The body sits against whichever
+/// side of it the buddy stands on, so the window never has to leave the top or sides of the screen.
+pub fn window_corner(pet: &Pet, size: f64, top: f64) -> (f64, f64) {
+    let across = match pet.side {
+        "right" => 0.5,
+        "left" => 0.0,
+        _ => 0.25,
+    };
+    let down = if sits_high(pet, size, top) { 0.0 } else { 0.5 };
+    (pet.x - size * across, pet.y - size * down)
+}
+
 const THROW_MIN: f64 = 14.0;
 const THROW_MAX: f64 = 60.0;
 const CRACK_SPEED: f64 = 20.0;
@@ -638,6 +716,11 @@ pub struct Pet {
     speed_x: f64,
     cling: u32,
     cracked: bool,
+    tour: Option<Tour>,
+    /// The screen edge it stands on: "" for the ground, else "right", "left" or "top".
+    pub side: &'static str,
+    /// Spinning through the air.
+    pub leaping: bool,
 }
 
 impl Pet {
@@ -661,10 +744,14 @@ impl Pet {
             speed_x: 0.0,
             cling: 0,
             cracked: false,
+            tour: None,
+            side: "",
+            leaping: false,
         }
     }
 
     fn start(&mut self, act: &'static str, ticks: u32, say: &str) {
+        (self.tour, self.side, self.leaping) = (None, "", false);
         self.gliding = false;
         self.act = act;
         self.act_ticks = ticks;
@@ -964,6 +1051,7 @@ pub struct Brain {
     pub strike: Option<bool>,
     /// (kind, x, y) of marks to draw on the screen.
     pub marks: Vec<(&'static str, f64, f64)>,
+    pub ropes: Vec<Rope>,
     /// Ticks since the buddies last started something on their own.
     since_show: u32,
     next_gift: u32,
@@ -1012,6 +1100,7 @@ impl Brain {
             pomodoro: None,
             strike: None,
             marks: Vec::new(),
+            ropes: Vec::new(),
             since_show: u32::MAX,
             next_gift: secs(5 * 60),
             today: (0, 0, 0),
@@ -1131,6 +1220,197 @@ impl Brain {
     }
 
     /// Takes the board after the user's move, adds the buddy's and says who won.
+    /// The usable part of the screen a buddy is on.
+    fn area_of(&self, index: usize, world: &World) -> Rect {
+        self.screens.get(self.screen_of(index)).copied().unwrap_or(Rect {
+            left: world.left,
+            top: world.top,
+            width: world.right - world.left,
+            height: world.floor - world.top,
+        })
+    }
+
+    fn start_tour(&mut self, index: usize, world: &World) {
+        let size = self.store.settings.size;
+        let area = self.area_of(index, world);
+        let (left, top) = (area.left, area.top);
+        let (right, floor) = ((left + area.width - size).max(left), (top + area.height - size).max(top));
+        let mut stops = vec![(left, floor), (right, floor), (right, top), (left, top)];
+        for last in (1..stops.len()).rev() {
+            let other = self.roll(last + 1);
+            stops.swap(last, other);
+        }
+        let pet = &mut self.pets[index];
+        if pet.held || pet.flung {
+            return;
+        }
+        pet.start("walk", 0, "");
+        (pet.x, pet.y) = (pet.x.clamp(left, right), pet.y.clamp(top, floor));
+        (pet.airborne, pet.fall_speed, pet.dropped_from) = (false, 0.0, None);
+        pet.tour = Some(Tour { area, stops, leg: None, dangled: false });
+        self.next_leg(index);
+    }
+
+    /// Picks how to reach the next corner, or comes down once every corner has been seen.
+    fn next_leg(&mut self, index: usize) {
+        let Some(mut tour) = self.pets[index].tour.take() else {
+            return;
+        };
+        let size = self.store.settings.size;
+        let skin = self.store.settings.skins[index].clone();
+        let from = (self.pets[index].x, self.pets[index].y);
+        let area = tour.area;
+        let (left, top) = (area.left, area.top);
+        let (right, floor) = ((left + area.width - size).max(left), (top + area.height - size).max(top));
+        let near = |a: f64, b: f64| (a - b).abs() < 2.0;
+
+        let corner = (near(from.0, left) || near(from.0, right)) && near(from.1, top);
+        let dangle = corner && !tour.dangled && skin != "dragon" && self.roll(3) == 0;
+        let to = if dangle {
+            tour.dangled = true;
+            Some((from.0, top + (floor - top) * 0.55))
+        } else {
+            std::iter::from_fn(|| tour.stops.pop()).find(|stop| !(near(stop.0, from.0) && near(stop.1, from.1)))
+        };
+        let Some(to) = to else {
+            let pet = &mut self.pets[index];
+            if pet.y < floor - 2.0 {
+                pet.start("umbrella", secs(3), "Coming down!");
+                pet.gliding = true;
+            } else {
+                pet.start("cheer", secs(3), "Ta-da!");
+            }
+            return;
+        };
+
+        let edge = if near(from.1, floor) && near(to.1, floor) {
+            Some("")
+        } else if near(from.0, right) && near(to.0, right) {
+            Some("right")
+        } else if near(from.1, top) && near(to.1, top) {
+            Some("top")
+        } else if near(from.0, left) && near(to.0, left) {
+            Some("left")
+        } else {
+            None
+        };
+        let (favourite, cry) = shortcut(&skin);
+        let path = if dangle {
+            Path::Dangle
+        } else if skin == "dragon" {
+            // A dragon never walks.
+            Path::Fly
+        } else if edge.is_some() && self.roll(4) != 0 {
+            Path::Crawl
+        } else if self.roll(3) != 0 {
+            favourite
+        } else {
+            [Path::Rope, Path::Jump, Path::Float][self.roll(3)]
+        };
+        let flying = style(&skin).flying;
+        // Act, what is said, and points covered in a tick.
+        let (act, say, pace) = match path {
+            Path::Crawl if self.roll(3) == 0 => ("run", "", 11.0),
+            Path::Crawl => ("walk", "", 7.0),
+            Path::Rope => ("zip", "Wheee!", 13.0),
+            Path::Jump => (flying.0, flying.1, 16.0),
+            Path::Float => ("balloon", "Floating...", 7.0),
+            Path::Fly => ("fly", "Catch me!", 14.0),
+            Path::Dangle => ("wave", "Look, upside down!", 0.0),
+        };
+        let distance = (to.0 - from.0).hypot(to.1 - from.1);
+        let ticks = if path == Path::Dangle {
+            secs(3)
+        } else {
+            ((distance / (pace * self.store.settings.speed.max(0.1))) as u32).max(secs(1))
+        };
+
+        let pet = &mut self.pets[index];
+        (pet.act, pet.act_ticks) = (act, u32::MAX);
+        pet.side = match path {
+            Path::Crawl => edge.unwrap_or(""),
+            Path::Dangle => "top",
+            _ => "",
+        };
+        pet.leaping = path == Path::Jump;
+        if path != Path::Dangle {
+            // Which way it faces, seen from the buddy once it is turned on to that edge.
+            let forwards = match pet.side {
+                "right" => to.1 < from.1,
+                "left" => to.1 > from.1,
+                "top" => to.0 < from.0,
+                _ => to.0 > from.0,
+            };
+            pet.direction = if forwards { 1.0 } else { -1.0 };
+        }
+        let say = if path == favourite && path != Path::Crawl { cry } else { say };
+        if !say.is_empty() {
+            pet.talk(say);
+        }
+        // Grabbing a buddy leaves its rope up until this runs out, which looks like a rope left behind.
+        let ms = u64::from(ticks) * TICK_MS;
+        let hand = (size / 2.0, size * 0.06);
+        match path {
+            Path::Rope => self.ropes.push(Rope {
+                kind: sea_of(&skin),
+                from: (from.0 + hand.0, from.1 + hand.1),
+                to: (to.0 + hand.0, to.1 + hand.1),
+                reel: false,
+                ms: ms + ms / 5 + 300,
+            }),
+            Path::Dangle => self.ropes.push(Rope {
+                kind: sea_of(&skin),
+                from: (from.0 + hand.0, top),
+                to: (to.0 + hand.0, to.1 + hand.1),
+                reel: true,
+                ms,
+            }),
+            _ => {}
+        }
+        tour.leg = Some(Leg { path, from, to, done: 0, ticks });
+        self.pets[index].tour = Some(tour);
+    }
+
+    fn run_tour(&mut self, index: usize) {
+        let size = self.store.settings.size;
+        let pet = &mut self.pets[index];
+        if pet.held || pet.flung {
+            pet.tour = None;
+            return;
+        }
+        count_down(pet);
+        let Some(tour) = &mut pet.tour else {
+            return;
+        };
+        let area = tour.area;
+        let Some(leg) = &mut tour.leg else {
+            return;
+        };
+        leg.done += 1;
+        let share = (f64::from(leg.done) / f64::from(leg.ticks)).min(1.0);
+        let hump = (share * std::f64::consts::PI).sin();
+        let along = |from: f64, to: f64| from + (to - from) * share;
+        let (x, y) = match leg.path {
+            // Down on the thread and back up again.
+            Path::Dangle => (leg.from.0, leg.from.1 + (leg.to.1 - leg.from.1) * hump),
+            Path::Jump => {
+                // The jump bulges towards the middle of the screen.
+                let middle = (area.left + (area.width - size) / 2.0, area.top + (area.height - size) / 2.0);
+                let bulge = hump * 0.35;
+                (
+                    along(leg.from.0, leg.to.0) + (middle.0 - (leg.from.0 + leg.to.0) / 2.0) * bulge,
+                    along(leg.from.1, leg.to.1) + (middle.1 - (leg.from.1 + leg.to.1) / 2.0) * bulge,
+                )
+            }
+            _ => (along(leg.from.0, leg.to.0), along(leg.from.1, leg.to.1)),
+        };
+        let arrived = leg.done >= leg.ticks + secs(1) / 3;
+        (pet.x, pet.y) = (x, y);
+        if arrived {
+            self.next_leg(index);
+        }
+    }
+
     pub fn tic_tac_toe(&mut self, board: &mut [u8; 9]) -> u8 {
         let mut result = winner(board);
         if result == 0 {
@@ -1879,6 +2159,18 @@ impl Brain {
             self.start_party();
             return;
         }
+        if name == "tour" {
+            if self.focusing() {
+                self.pets[0].talk("Not during focus!");
+                return;
+            }
+            self.end_ride();
+            self.scene = None;
+            for index in 0..self.pet_count() {
+                self.start_tour(index, world);
+            }
+            return;
+        }
         if name == "battle" {
             if two {
                 self.start_battle();
@@ -2064,12 +2356,7 @@ impl Brain {
     fn sit_quietly(&mut self, world: &World) {
         let size = self.store.settings.size;
         for index in 0..self.pet_count() {
-            let area = self.screens.get(self.screen_of(index)).copied().unwrap_or(Rect {
-                left: world.left,
-                top: world.top,
-                width: world.right - world.left,
-                height: world.floor - world.top,
-            });
+            let area = self.area_of(index, world);
             // Side by side, so two on one screen do not sit on top of each other.
             let corner = (area.left + area.width - size * (1.05 + index as f64 * 0.8)).max(area.left);
             let pet = &mut self.pets[index];
@@ -2102,7 +2389,7 @@ impl Brain {
             && self.battle.is_none()
             && self.party.is_none()
             && self.pets[..self.pet_count()].iter().all(|pet| {
-                !pet.held && !pet.flung && !pet.gliding && pet.act == "walk" && pet.target_x.is_none() && pet.fall_speed == 0.0
+                !pet.held && !pet.flung && !pet.gliding && pet.tour.is_none() && pet.act == "walk" && pet.target_x.is_none() && pet.fall_speed == 0.0
             })
     }
 
@@ -2125,10 +2412,10 @@ impl Brain {
             "dance", "sing", "stunt", "bike", "car", "swing", "skate", "balloon", "read", "run",
             "sit", "wave", "love", "climb", "chase", "roll", "bamboo", "nap", "guitar", "kite",
             "umbrella", "fish", "football", "yoga", "coffee", "bubbles", "cake", "plane", "boat", "special",
-            "special", "special", "snack", "snack", "hobby", "hobby", "hobby", "think", "think", "think", "think",
+            "special", "special", "tour", "tour", "tour", "tour", "snack", "snack", "hobby", "hobby", "hobby", "think", "think", "think", "think",
         ];
         const TOGETHER: &[&str] =
-            &["fight", "hug", "highfive", "dance", "sing", "bike", "car", "swing", "plane", "boat"];
+            &["fight", "hug", "highfive", "dance", "sing", "bike", "car", "swing", "plane", "boat", "tour", "tour"];
         // A show they start themselves never pulls one of them off its monitor.
         let together = self.pet_count() == 2 && self.same_screen() && self.roll(2) == 0;
         let list = if together { TOGETHER } else { SOLO };
@@ -2220,7 +2507,7 @@ impl Brain {
         let crashed = self.pets[..count]
             .iter_mut()
             .enumerate()
-            .filter(|(index, _)| !(riding && *index == 1))
+            .filter(|(index, pet)| !(riding && *index == 1) && pet.tour.is_none())
             .filter_map(|(index, pet)| {
                 let half = settings.size / 2.0;
                 let world = &world.around(pet.x + half, pet.y + half, settings.size);
@@ -2239,6 +2526,11 @@ impl Brain {
             })
             .collect();
 
+        for index in 0..count {
+            if self.pets[index].tour.is_some() {
+                self.run_tour(index);
+            }
+        }
         self.run_ride();
         self.run_scene(world);
         self.run_battle();
@@ -2288,7 +2580,8 @@ impl Brain {
     /// Facing, hugging and bumping into each other.
     fn run_pair(&mut self) {
         // A story places and turns the buddies itself.
-        if self.scene.is_some() || self.battle.is_some() || self.party.is_some() || self.focusing() {
+        let touring = self.pets.iter().any(|pet| pet.tour.is_some());
+        if self.scene.is_some() || self.battle.is_some() || self.party.is_some() || self.focusing() || touring {
             self.bump_wait = secs(8);
             return;
         }
@@ -2440,6 +2733,87 @@ mod tests {
         for _ in 0..secs(7) {
             brain.tick(&world);
             assert_ne!(brain.pets[0].act, "bonk");
+        }
+    }
+
+    #[test]
+    fn a_tour_visits_every_corner_on_screen_and_ends_on_the_ground() {
+        let world = world(vec![]);
+        let (right, floor) = (world.right - SIZE, world.floor - SIZE);
+        let mut sides = std::collections::HashSet::new();
+        for seed in 0..20 {
+            let mut brain = brain();
+            brain.random = seed * 7919 + 1;
+            brain.trick("tour", &world);
+            let mut corners = std::collections::HashSet::new();
+            for _ in 0..secs(90) {
+                brain.tick(&world);
+                let pet = &brain.pets[0];
+                for (name, x, y) in [("bl", 0.0, floor), ("br", right, floor), ("tr", right, world.top), ("tl", 0.0, world.top)] {
+                    if (pet.x - x).abs() < 3.0 && (pet.y - y).abs() < 3.0 {
+                        corners.insert(name);
+                    }
+                }
+                sides.insert(pet.side);
+                let (window_x, window_y) = window_corner(pet, SIZE, world.top);
+                assert!(window_y >= world.top - 0.01, "window above the screen");
+                match pet.side {
+                    "right" => assert!(window_x + SIZE * 1.5 <= world.right + 0.01),
+                    "left" => assert!(window_x >= world.left - 0.01),
+                    _ => {}
+                }
+            }
+            assert_eq!(corners.len(), 4, "seed {seed} saw only {corners:?}");
+            assert!(brain.pets[0].tour.is_none(), "seed {seed} never ended");
+        }
+        assert_eq!(sides.len(), 4, "walked on {sides:?}");
+    }
+
+    #[test]
+    fn grabbing_a_buddy_off_the_ceiling_brings_it_down() {
+        let world = world(vec![]);
+        let mut brain = brain();
+        brain.trick("tour", &world);
+        until(&mut brain, &world, |brain| brain.pets[0].y < world.top + 50.0);
+        brain.grab(0, true);
+        brain.grab(0, false);
+        assert!(brain.pets[0].tour.is_none() && brain.pets[0].side.is_empty() && !brain.pets[0].leaping);
+        until(&mut brain, &world, |brain| brain.pets[0].y == world.floor - SIZE);
+    }
+
+    #[test]
+    fn a_dragon_tours_on_its_wings_and_the_others_have_their_own_shortcut() {
+        let mut lines: Vec<&str> = SKINS.iter().map(|skin| shortcut(skin).1).collect();
+        lines.sort_unstable();
+        lines.dedup();
+        assert_eq!(lines.len(), SKINS.len());
+
+        let world = world(vec![]);
+        let mut brain = brain();
+        brain.store.settings.skins[0] = "dragon".into();
+        brain.trick("tour", &world);
+        for _ in 0..secs(60) {
+            brain.tick(&world);
+            assert!(brain.pets[0].side.is_empty(), "a dragon never walks on a wall");
+        }
+    }
+
+    #[test]
+    fn a_tour_stays_on_its_own_monitor() {
+        let laptop = Rect { left: 0.0, top: 30.0, width: 1500.0, height: 870.0 };
+        let monitor = Rect { left: 1500.0, top: 0.0, width: 1920.0, height: 1080.0 };
+        let mut brain = brain();
+        let mut both = world(vec![]);
+        both.screens = vec![laptop, monitor];
+        brain.tick(&both);
+        drop_from(&mut brain, 2000.0, 100.0);
+        run(&mut brain, &both, 300);
+        brain.trick("tour", &both);
+        while brain.pets[0].tour.is_some() {
+            brain.tick(&both);
+            let pet = &brain.pets[0];
+            assert!((1500.0..=3420.0 - SIZE).contains(&pet.x), "left its monitor at {}", pet.x);
+            assert!((0.0..=1080.0 - SIZE).contains(&pet.y));
         }
     }
 

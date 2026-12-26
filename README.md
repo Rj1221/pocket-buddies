@@ -31,6 +31,9 @@ together, swing, sing, squabble and hug it out, and they cheer you on while you 
 - **Focus mode:** they walk to the corner and sit quietly. Only permission prompts, meetings and
   health reminders reach you
 - **Deep thoughts:** now and then one stops to wonder about something only its kind would
+- **Adventure:** they climb the walls, walk the ceiling and cross the screen between its
+  corners, by their own rope (honey for the bear, bamboo for the panda), a spinning jump or a
+  balloon. Grab one and it drops. The dragon flies the whole way.
 - **DJ party:** one takes the decks, the other hits the floor, then they swap. Disco ball,
   spotlights and a light-up floor, and every character has its own dance. Turn on sound for a beat
 - **Fly and sail:** every character has its own craft (a honey barrel, a bamboo raft, a rocket, a

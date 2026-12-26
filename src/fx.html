@@ -36,6 +36,10 @@
   @keyframes bobble { from { transform: translateY(-7px) rotate(-10deg); } to { transform: translateY(9px) rotate(10deg); } }
   .snow { animation: snowfall 4s linear forwards; }
   @keyframes snowfall { from { transform: translateY(-120px); } to { transform: translateY(180px); } }
+  .rope { position: fixed; height: 7px; margin-top: -3px; border-radius: 4px; transform-origin: 0 50%; box-shadow: 0 1px 4px #0007; }
+  .rope span { position: absolute; top: -10px; margin-left: -11px; font-size: 20px; }
+  .rope.reel { animation: reel cubic-bezier(.61, 1, .88, 1) 2 alternate both; }
+  @keyframes reel { from { width: 0; } }
   .burst { transform-box: fill-box; transform-origin: center; animation: burst 1.3s steps(12) 3 backwards; }
   @keyframes burst { from { transform: scale(.1); opacity: 1; } to { transform: scale(1.1); opacity: 0; } }
   @keyframes strike { 0% { opacity: 0; } 12% { opacity: 1; } 60% { opacity: .85; } 100% { opacity: 0; } }
@@ -48,11 +52,12 @@
 <div id="flash"></div>
 <div id="party"></div>
 <div id="marks"></div>
+<div id="ropes"></div>
 <script>
   const flash = document.getElementById('flash');
   const marks = document.getElementById('marks');
   const lights = document.getElementById('party');
-  const clear = () => { flash.innerHTML = ''; marks.innerHTML = ''; lights.innerHTML = ''; };
+  const clear = () => { flash.innerHTML = ''; marks.innerHTML = ''; lights.innerHTML = ''; ropes.innerHTML = ''; };
   const some = (count, draw) => Array.from({ length: count }, (_, i) => draw(i)).join('');
   const between = (low, high) => low + Math.random() * (high - low);
   const emoji = (char, x, y, size, turn = 0) =>
@@ -351,6 +356,19 @@
     lights.innerHTML = `<div style="position:absolute;left:0;right:0;top:${surface - 20}px;bottom:0;overflow:hidden;opacity:.82">`
       + `<div class="tide back" style="top:-4px">${wave(deep, 22)}</div><div class="tide" style="top:8px">${wave(top, 16)}</div></div>`
       + some(14, (i) => `<div class="float" style="left:${between(2, 96)}vw;top:${surface + between(8, Math.max(10, depth - 46))}px;animation-delay:-${between(0, 3)}s">${floating}</div>`);
+  }
+
+  // A character's own line, in the colours of its sea and hung with its favourite thing.
+  function rope(kind, x1, y1, x2, y2, ms, reel) {
+    const [top, deep, bead] = SEAS[kind] || SEAS.sea_custom;
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    const line = document.createElement('div');
+    line.className = reel ? 'rope reel' : 'rope';
+    line.style.cssText = `left:${x1}px;top:${y1}px;width:${length}px;rotate:${Math.atan2(y2 - y1, x2 - x1)}rad;`
+      + `background:repeating-linear-gradient(90deg,${top} 0 14px,${deep} 14px 22px);animation-duration:${ms / 2}ms`;
+    if (!reel) line.innerHTML = some(Math.floor(length / 120), (i) => `<span style="left:${(i + 1) * 120}px">${bead}</span>`);
+    ropes.appendChild(line);
+    setTimeout(() => line.remove(), ms);
   }
 
   // The width and height are passed in: the window may still be resizing to another monitor.
