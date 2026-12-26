@@ -6,7 +6,7 @@ mod platform;
 
 use base64::Engine;
 use brain::{
-    look, Brain, Settings, Store, Todo, World, ACTS, DUOS, EVENTS, ITEMS, ROLES, SKINS, TICK_MS,
+    look, nearest, Brain, Rect, Settings, Store, Todo, World, ACTS, DUOS, EVENTS, ITEMS, ROLES, SKINS, TICK_MS,
 };
 use chrono::{Datelike, Timelike};
 use serde_json::{json, Value};
@@ -26,23 +26,56 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 const LABELS: [&str; 2] = ["pet", "pet2"];
 const MAX_PICTURE_BYTES: usize = 2 * 1024 * 1024;
 
+/// One monitor, in the points that window positions use.
 #[derive(Clone, Copy)]
 struct Screen {
-    scale: f64,
-    left: f64,
-    right: f64,
-    top: f64,
-    floor: f64,
-    width: f64,
-    height: f64,
+    /// Without the menu bar, dock or taskbar.
+    usable: Rect,
+    full: Rect,
 }
 
 struct Shared {
     brain: Brain,
     hidden: bool,
-    screen: Screen,
+    /// The main monitor first.
+    screens: Vec<Screen>,
+    /// The main monitor's scale, which is what cursor positions are multiplied by.
+    scale: f64,
     /// Last state sent to each pet page, so it is only sent on change.
     sent: [String; 2],
+}
+
+fn read_screens(app: &AppHandle) -> Vec<Screen> {
+    let Ok(Some(primary)) = app.primary_monitor() else {
+        return Vec::new();
+    };
+    let mut monitors = vec![primary];
+    // Windows stays on the main monitor: monitors with different scaling do not share one space there.
+    if cfg!(not(windows)) {
+        let first = *monitors[0].position();
+        let others = app.available_monitors().unwrap_or_default();
+        monitors.extend(others.into_iter().filter(|monitor| *monitor.position() != first));
+    }
+    monitors
+        .iter()
+        .map(|monitor| {
+            let scale = monitor.scale_factor();
+            let rect = |position: tauri::PhysicalPosition<i32>, size: tauri::PhysicalSize<u32>| {
+                let corner = position.to_logical::<f64>(scale);
+                let room = size.to_logical::<f64>(scale);
+                Rect { left: corner.x, top: corner.y, width: room.width, height: room.height }
+            };
+            let area = monitor.work_area();
+            Screen {
+                usable: rect(area.position, area.size),
+                full: rect(*monitor.position(), *monitor.size()),
+            }
+        })
+        .collect()
+}
+
+fn usable(screens: &[Screen]) -> Vec<Rect> {
+    screens.iter().map(|screen| screen.usable).collect()
 }
 
 fn data_dir() -> PathBuf {
@@ -162,20 +195,22 @@ fn cursor_position(app: &AppHandle, scale: f64) -> (f64, f64) {
         .unwrap_or((-1.0, -1.0))
 }
 
-fn world(screen: Screen, windows: Vec<brain::Rect>, cursor_x: f64) -> World {
+fn world(screens: &[Screen], windows: Vec<Rect>, cursor_x: f64) -> World {
+    let main = screens[0].usable;
     World {
-        left: screen.left,
-        right: screen.right,
-        top: screen.top,
-        floor: screen.floor,
+        left: main.left,
+        right: main.left + main.width,
+        top: main.top,
+        floor: main.top + main.height,
         windows,
         cursor_x,
+        screens: usable(screens),
     }
 }
 
-fn world_now(app: &AppHandle, screen: Screen) -> World {
-    let windows = platform::windows(screen.scale).into_iter().map(|(_, rect)| rect).collect();
-    world(screen, windows, cursor_position(app, screen.scale).0)
+fn world_now(app: &AppHandle, shared: &Shared) -> World {
+    let windows = platform::windows(shared.scale).into_iter().map(|(_, rect)| rect).collect();
+    world(&shared.screens, windows, cursor_position(app, shared.scale).0)
 }
 
 fn open_dashboard(app: &AppHandle) {
@@ -214,11 +249,12 @@ fn hold(
 fn drag(x: f64, y: f64, window: WebviewWindow, shared: State<Mutex<Shared>>) {
     let position = {
         let mut shared = shared.lock().unwrap();
-        let screen = shared.screen;
+        let areas = usable(&shared.screens);
         let size = shared.brain.store.settings.size;
-        let pet = &mut shared.brain.pets[pet_index(&window)];
         // The OS keeps windows below the menu bar, so the sums must use the same limit.
-        let y = y.max(screen.top);
+        let top = nearest(&areas, x + size * 0.75, y + size).map_or(0.0, |index| areas[index].top);
+        let pet = &mut shared.brain.pets[pet_index(&window)];
+        let y = y.max(top);
         // The window is 1.5 pets wide and tall, with the pet at the bottom middle.
         pet.x = x + size * 0.25;
         pet.y = y + size * 0.5;
@@ -323,13 +359,13 @@ fn do_action(app: &AppHandle, name: &str) {
         "pomodoro" => shared.brain.toggle_pomodoro(),
         "play_all" => shared.brain.play_all(),
         "surprise" => {
-            let world = world_now(app, shared.screen);
+            let world = world_now(app, &shared);
             let shows = ["dance", "sing", "stunt", "bike", "car", "swing", "fight", "hug"];
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
             shared.brain.trick(shows[now.subsec_micros() as usize % shows.len()], &world);
         }
         trick => {
-            let world = world_now(app, shared.screen);
+            let world = world_now(app, &shared);
             shared.brain.trick(trick, &world);
         }
     }
@@ -342,7 +378,13 @@ fn action(name: String, app: AppHandle) {
 
 /// Draws a screen-wide effect. The window ignores the mouse, and `animate` hides it once
 /// `until` passes.
-fn screen_effect(app: &AppHandle, script: String, lasts: Duration, until: &mut Option<Instant>) {
+fn screen_effect(
+    app: &AppHandle,
+    area: Rect,
+    script: String,
+    lasts: Duration,
+    until: &mut Option<Instant>,
+) {
     let Some(overlay) = app.get_webview_window("fx") else {
         return;
     };
@@ -350,6 +392,12 @@ fn screen_effect(app: &AppHandle, script: String, lasts: Duration, until: &mut O
     if let Err(error) = overlay.set_ignore_cursor_events(true) {
         eprintln!("screen effect skipped, click-through failed: {error}");
         return;
+    }
+    let moved = overlay
+        .set_position(LogicalPosition::new(area.left, area.top))
+        .and_then(|_| overlay.set_size(LogicalSize::new(area.width, area.height)));
+    if let Err(error) = moved {
+        eprintln!("could not move the effect window: {error}");
     }
     let _ = overlay.eval(script);
     let _ = overlay.show();
@@ -398,7 +446,7 @@ fn animate(app: AppHandle) {
     let (mut busy, mut low) = (false, false);
     let mut powered = platform::plugged_in();
     let mut effects_until: Option<Instant> = None;
-    let scale = app.state::<Mutex<Shared>>().lock().unwrap().screen.scale;
+    let scale = app.state::<Mutex<Shared>>().lock().unwrap().scale;
 
     for tick in 0u64.. {
         // Listing windows is far costlier than a tick, so about 3 times a second is enough.
@@ -412,6 +460,8 @@ fn animate(app: AppHandle) {
         let cursor = mouse;
         // Asked outside the lock below, because it starts a process and a drag must not wait for it.
         let battery = (tick % 4000 == 100).then(platform::battery_low);
+        // Monitors get plugged in and pulled out. Asked outside the lock, like the battery.
+        let screens = (tick % 66 == 33).then(|| read_screens(&app));
         let mut moves = Vec::new();
         let mut crashes = Vec::new();
         let mut lightning = None;
@@ -420,7 +470,9 @@ fn animate(app: AppHandle) {
         {
             let shared = app.state::<Mutex<Shared>>();
             let mut shared = shared.lock().unwrap();
-            let screen = shared.screen;
+            if let Some(screens) = screens.filter(|screens| !screens.is_empty()) {
+                shared.screens = screens;
+            }
 
             if tick % 10 == 0 {
                 for event in take_events() {
@@ -429,7 +481,8 @@ fn animate(app: AppHandle) {
                     match event.strip_prefix("trick:") {
                         Some(name) => {
                             let windows = seen.iter().map(|(_, rect)| *rect).collect();
-                            shared.brain.trick(name, &world(screen, windows, cursor.0));
+                            let world = world(&shared.screens, windows, cursor.0);
+                            shared.brain.trick(name, &world);
                         }
                         None => shared.brain.react(&event),
                     }
@@ -440,7 +493,8 @@ fn animate(app: AppHandle) {
                         shared.brain.react(event);
                     } else {
                         let windows = seen.iter().map(|(_, rect)| *rect).collect();
-                        shared.brain.hop_to_front(&world(screen, windows, cursor.0));
+                        let world = world(&shared.screens, windows, cursor.0);
+                        shared.brain.hop_to_front(&world);
                     }
                     front_app = front;
                 }
@@ -481,11 +535,18 @@ fn animate(app: AppHandle) {
 
             let rects = seen.iter().map(|(_, rect)| *rect).collect();
             let hidden = shared.hidden;
-            for index in shared.brain.tick(&world(screen, rects, cursor.0)) {
+            let now = world(&shared.screens, rects, cursor.0);
+            let full: Vec<Rect> = shared.screens.iter().map(|screen| screen.full).collect();
+            // The monitor to draw an effect on, and the point as seen from its corner.
+            let on_screen = |x: f64, y: f64| {
+                let area = full[nearest(&full, x, y).unwrap_or(0)];
+                (area, x - area.left, y - area.top)
+            };
+            for index in shared.brain.tick(&now) {
                 let pet = &shared.brain.pets[index];
                 eprintln!("pet{index} big landing");
                 if shared.brain.store.settings.refresh_effect {
-                    crashes.push((pet.x, pet.y + shared.brain.store.settings.size));
+                    crashes.push(on_screen(pet.x, pet.y + shared.brain.store.settings.size));
                 }
             }
 
@@ -494,18 +555,24 @@ fn animate(app: AppHandle) {
             if let Some(plugged) = shared.brain.strike.take() {
                 if !hidden && shared.brain.store.settings.refresh_effect {
                     // The bolts aim at the middle of each buddy.
-                    let points: Vec<[f64; 2]> = shared.brain.pets[..count]
-                        .iter()
-                        .map(|pet| [pet.x + size / 2.0, pet.y + size / 2.0])
+                    let centre = |index: usize| {
+                        let pet = &shared.brain.pets[index];
+                        (pet.x + size / 2.0, pet.y + size / 2.0)
+                    };
+                    let (area, ..) = on_screen(centre(0).0, centre(0).1);
+                    let points: Vec<[f64; 2]> = (0..count)
+                        .map(|index| [centre(index).0 - area.left, centre(index).1 - area.top])
                         .collect();
-                    lightning = Some(format!("charger({plugged},{})", json!(points)));
+                    lightning = Some((area, format!("charger({plugged},{})", json!(points))));
                 }
             }
             hide_now = hidden;
             // Drained even when not shown, so marks never pile up for later.
             for (kind, x, y) in std::mem::take(&mut shared.brain.marks) {
                 if !hidden && shared.brain.store.settings.refresh_effect {
-                    marks.push(format!("mark(\"{kind}\",{x:.0},{y:.0})"));
+                    let (area, x, y) = on_screen(x, y);
+                    let (w, h) = (area.width, area.height);
+                    marks.push((area, format!("mark(\"{kind}\",{x:.0},{y:.0},{w:.0},{h:.0})")));
                 }
             }
             let riding = shared.brain.riding;
@@ -514,7 +581,9 @@ fn animate(app: AppHandle) {
                 // A passenger is drawn inside the driver's window.
                 let visible = !hidden && index < count && !(riding && index == 1);
                 let pet = &shared.brain.pets[index];
-                let act = look(pet, size, screen.floor);
+                let floor = nearest(&now.screens, pet.x + size / 2.0, pet.y + size / 2.0)
+                    .map_or(now.floor, |index| now.screens[index].top + now.screens[index].height);
+                let act = look(pet, size, floor);
                 let face = if pet.direction < 0.0 { "left" } else { "right" };
                 let settings = &shared.brain.store.settings;
                 let wear: Vec<&String> = settings
@@ -593,14 +662,14 @@ fn animate(app: AppHandle) {
             }
         }
         let short = Duration::from_millis(800);
-        for (x, y) in crashes {
-            screen_effect(&app, format!("pulse({x:.0},{y:.0})"), short, &mut effects_until);
+        for (area, x, y) in crashes {
+            screen_effect(&app, area, format!("pulse({x:.0},{y:.0})"), short, &mut effects_until);
         }
-        if let Some(script) = lightning {
-            screen_effect(&app, script, short, &mut effects_until);
+        if let Some((area, script)) = lightning {
+            screen_effect(&app, area, script, short, &mut effects_until);
         }
-        for script in marks {
-            screen_effect(&app, script, Duration::from_secs(4), &mut effects_until);
+        for (area, script) in marks {
+            screen_effect(&app, area, script, Duration::from_secs(4), &mut effects_until);
         }
         // Ctrl+Alt+P clears the screen at once, for screen sharing.
         if effects_until.is_some_and(|end| hide_now || Instant::now() >= end) {
@@ -641,39 +710,25 @@ fn main() {
             fs::create_dir_all(data_dir().join("characters"))?;
             // Events from while the app was closed are stale.
             take_events();
-            let monitor = app.primary_monitor()?.ok_or("no primary monitor")?;
-            let scale = monitor.scale_factor();
-            let size = monitor.size().to_logical::<f64>(scale);
-            let area = monitor.work_area();
-            let corner = area.position.to_logical::<f64>(scale);
-            let room = area.size.to_logical::<f64>(scale);
-            let screen = Screen {
-                scale,
-                left: corner.x,
-                right: corner.x + room.width,
-                top: corner.y,
-                floor: corner.y + room.height,
-                width: size.width,
-                height: size.height,
-            };
-            eprintln!(
-                "screen {}x{} usable top={} floor={}",
-                screen.width, screen.height, screen.top, screen.floor
-            );
+            let scale = app.primary_monitor()?.ok_or("no primary monitor")?.scale_factor();
+            let screens = read_screens(app.handle());
+            if screens.is_empty() {
+                return Err("no monitor".into());
+            }
+            for screen in &screens {
+                eprintln!("screen full={:?} usable={:?}", screen.full, screen.usable);
+            }
             let seed = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
             let store = load_store();
             let first_run = !store.settings.onboarded;
-            let brain = Brain::new(store, &world(screen, Vec::new(), 0.0), seed);
+            let brain = Brain::new(store, &world(&screens, Vec::new(), 0.0), seed);
             app.manage(Mutex::new(Shared {
                 brain,
                 hidden: false,
-                screen,
+                screens,
+                scale,
                 sent: Default::default(),
             }));
-
-            let overlay = app.get_webview_window("fx").ok_or("fx window missing")?;
-            overlay.set_size(LogicalSize::new(screen.width, screen.height))?;
-            overlay.set_position(LogicalPosition::new(0.0, 0.0))?;
 
             let menu = MenuBuilder::new(app)
                 .text("dashboard", "Open dashboard")

@@ -39,9 +39,9 @@
   const rain = (chars, count) => (w, h) => some(count, (i) =>
     emoji(chars[i % chars.length], between(0, w), between(60, h - 40), between(30, 64), between(-40, 40)));
   // A blob that hits the screen and drips, with its food stuck in the middle.
-  const splat = (colour, char) => () => {
-    const x = between(innerWidth * 0.25, innerWidth * 0.75);
-    const y = between(innerHeight * 0.2, innerHeight * 0.5);
+  const splat = (colour, char) => (w, h) => {
+    const x = between(w * 0.25, w * 0.75);
+    const y = between(h * 0.2, h * 0.5);
     return some(14, () => blob(x + between(-110, 110), y + between(-70, 70), between(20, 60), colour))
       + some(7, (i) => `<rect x="${x - 100 + i * 32}" y="${y}" width="${between(10, 22)}" height="${between(90, 240)}" rx="9" fill="${colour}" opacity=".9"/>`)
       + emoji(char, x, y + 30, 110, between(-25, 25));
@@ -181,8 +181,9 @@
     });
   }
 
-  function mark(kind, x, y) {
-    const art = kind === 'crack' ? crack(x, y) : MARKS[kind](innerWidth, innerHeight);
+  // The width and height are passed in: the window may still be resizing to another monitor.
+  function mark(kind, x, y, w = innerWidth, h = innerHeight) {
+    const art = kind === 'crack' ? crack(x, y) : MARKS[kind](w, h);
     marks.insertAdjacentHTML('beforeend', `<svg>${art}</svg>`);
     // A few at most, however fast the button is pressed.
     while (marks.children.length > 3) marks.firstChild.remove();

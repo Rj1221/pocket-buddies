@@ -403,7 +403,7 @@ pub struct Mission {
     pub need: u32,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
     pub left: f64,
     pub top: f64,
@@ -417,6 +417,16 @@ impl Rect {
     }
 }
 
+/// The screen a point is on, or the closest one if it is on none.
+pub fn nearest(screens: &[Rect], x: f64, y: f64) -> Option<usize> {
+    let away = |screen: &Rect| {
+        let across = (screen.left - x).max(x - screen.left - screen.width).max(0.0);
+        let down = (screen.top - y).max(y - screen.top - screen.height).max(0.0);
+        across.hypot(down)
+    };
+    (0..screens.len()).min_by(|a, b| away(&screens[*a]).total_cmp(&away(&screens[*b])))
+}
+
 /// The usable part of the screen and the windows on it.
 pub struct World {
     pub left: f64,
@@ -426,6 +436,31 @@ pub struct World {
     /// Front-most window first.
     pub windows: Vec<Rect>,
     pub cursor_x: f64,
+    /// The usable part of every monitor. The bounds above are the main one's.
+    pub screens: Vec<Rect>,
+}
+
+impl World {
+    /// The world as seen from a point: the bounds of the screen it is on and the windows there.
+    fn around(&self, x: f64, y: f64) -> World {
+        let screen = nearest(&self.screens, x, y).map_or(
+            Rect { left: self.left, top: self.top, width: self.right - self.left, height: self.floor - self.top },
+            |index| self.screens[index],
+        );
+        let (right, floor) = (screen.left + screen.width, screen.top + screen.height);
+        let here = |window: &&Rect| {
+            self.screens.len() < 2 || (window.left < right && window.left + window.width > screen.left)
+        };
+        World {
+            left: screen.left,
+            right,
+            top: screen.top,
+            floor,
+            windows: self.windows.iter().filter(here).copied().collect(),
+            cursor_x: self.cursor_x,
+            screens: self.screens.clone(),
+        }
+    }
 }
 
 pub struct Pet {
@@ -772,6 +807,8 @@ pub struct Brain {
     next_gift: u32,
     /// (year, month, date)
     today: (i32, u32, u32),
+    /// Monitors as of the last tick.
+    screens: Vec<Rect>,
     /// (focusing, ticks left)
     pub pomodoro: Option<(bool, u32)>,
 }
@@ -809,6 +846,7 @@ impl Brain {
             since_show: u32::MAX,
             next_gift: secs(5 * 60),
             today: (0, 0, 0),
+            screens: Vec::new(),
         }
     }
 
@@ -887,8 +925,35 @@ impl Brain {
         let second = &mut self.pets[1];
         second.start("walk", 0, "That was fun!");
         second.say_ticks = secs(2);
-        second.x = (x - direction * size * 0.7).max(0.0);
+        second.x = x - direction * size * 0.7;
         second.y = y;
+    }
+
+    fn screen_of(&self, index: usize) -> usize {
+        let half = self.store.settings.size / 2.0;
+        nearest(&self.screens, self.pets[index].x + half, self.pets[index].y + half).unwrap_or(0)
+    }
+
+    fn same_screen(&self) -> bool {
+        self.pet_count() < 2 || self.screen_of(0) == self.screen_of(1)
+    }
+
+    /// Before a show for two, the other buddy comes over to the host's monitor.
+    fn gather(&mut self, host: usize) {
+        if self.same_screen() {
+            return;
+        }
+        let Some(screen) = self.screens.get(self.screen_of(host)).copied() else {
+            return;
+        };
+        let size = self.store.settings.size;
+        let beside = self.pets[host].x + size * 1.2;
+        let right = (screen.left + screen.width - size).max(screen.left);
+        let x = if beside > right { self.pets[host].x - size * 1.2 } else { beside };
+        let guest = &mut self.pets[1 - host];
+        guest.x = x.clamp(screen.left, right);
+        guest.y = screen.top + screen.height - size;
+        (guest.airborne, guest.gliding, guest.fall_speed) = (false, false, 0.0);
     }
 
     fn say_all(&mut self, act: &'static str, ticks: u32, say: &str) {
@@ -967,10 +1032,16 @@ impl Brain {
         }
     }
 
+    /// A mark on whichever monitor the first buddy is on.
+    fn mark_here(&mut self, kind: &'static str) {
+        let half = self.store.settings.size / 2.0;
+        self.marks.push((kind, self.pets[0].x + half, self.pets[0].y + half));
+    }
+
     fn celebrate(&mut self, mark: &'static str, say: &str) {
         self.since_show = 0;
         self.say_all("cheer", secs(8), say);
-        self.marks.push((mark, 0.0, 0.0));
+        self.mark_here(mark);
     }
 
     /// Local date and time, for the daily missions and meeting reminders.
@@ -1211,6 +1282,7 @@ impl Brain {
     /// Both walk to the middle, then do the act facing each other.
     fn duet(&mut self, act: &'static str) {
         self.end_ride();
+        self.gather(0);
         let size = self.store.settings.size;
         let gap = match act {
             "hug" => 0.22,
@@ -1237,6 +1309,7 @@ impl Brain {
             self.pets[0].start("special", secs(6), script.opening);
             return;
         }
+        self.gather(actor);
         self.face_off();
         self.scene = Some(Scene { actor, stage: 0, ticks_left: secs(8), script });
     }
@@ -1256,6 +1329,7 @@ impl Brain {
     fn start_battle(&mut self) {
         self.end_ride();
         self.scene = None;
+        self.gather(0);
         self.face_off();
         self.pets[0].talk("Click to cheer me!");
         let attacker = self.roll(2);
@@ -1405,6 +1479,7 @@ impl Brain {
                 }
             }
         }
+        let world = world.around(self.pets[actor].x + size / 2.0, self.pets[actor].y + size / 2.0);
         let rightmost = (world.right - size).max(world.left);
         let gap = self.pets[friend].x - self.pets[actor].x;
         let toward = if gap >= 0.0 { 1.0 } else { -1.0 };
@@ -1453,6 +1528,7 @@ impl Brain {
     /// The first buddy waits while the second runs over and hops on.
     fn ride_together(&mut self, act: &'static str) {
         self.end_ride();
+        self.gather(0);
         self.ride = Some(act);
         self.pets[0].start("wave", secs(12), "Hop on!");
         let x = self.pets[0].x;
@@ -1465,6 +1541,7 @@ impl Brain {
 
     fn climbable(&self, index: usize, world: &World) -> Option<Rect> {
         let size = self.store.settings.size;
+        let world = world.around(self.pets[index].x + size / 2.0, self.pets[index].y + size / 2.0);
         let feet = self.pets[index].y + size;
         world.windows.iter().copied().find(|window| {
             window.top >= world.top + size * 1.5 && window.top < feet - 20.0 && window.width >= size
@@ -1522,7 +1599,7 @@ impl Brain {
                     self.mischief(0);
                     if !self.focusing() {
                         self.pets[0].talk("Legend time!");
-                        self.marks.push(("fireworks", 0.0, 0.0));
+                        self.mark_here("fireworks");
                     }
                 }
             }
@@ -1662,7 +1739,8 @@ impl Brain {
         ];
         const TOGETHER: &[&str] =
             &["fight", "hug", "highfive", "dance", "sing", "bike", "car", "swing"];
-        let together = self.pet_count() == 2 && self.roll(2) == 0;
+        // A show they start themselves never pulls one of them off its monitor.
+        let together = self.pet_count() == 2 && self.same_screen() && self.roll(2) == 0;
         let list = if together { TOGETHER } else { SOLO };
         let mut choice = list[self.roll(list.len())];
         // With no window to jump on to, do a stunt instead of complaining about it.
@@ -1726,6 +1804,7 @@ impl Brain {
 
     /// Returns the buddies that just hit the ground hard.
     pub fn tick(&mut self, world: &World) -> Vec<usize> {
+        self.screens.clone_from(&world.screens);
         self.timers();
         self.since_show = self.since_show.saturating_add(1);
         self.gift_timer();
@@ -1746,6 +1825,8 @@ impl Brain {
             .enumerate()
             .filter(|(index, _)| !(riding && *index == 1))
             .filter_map(|(index, pet)| {
+                let half = settings.size / 2.0;
+                let world = &world.around(pet.x + half, pet.y + half);
                 if pet.flung && !pet.held {
                     let style = style(&settings.skins[index]);
                     if let Some((x, y)) = fly(pet, settings.size, world, style) {
@@ -1854,7 +1935,7 @@ mod tests {
     const SIZE: f64 = 176.0;
 
     fn world(windows: Vec<Rect>) -> World {
-        World { left: 0.0, right: 1500.0, top: 30.0, floor: 900.0, windows, cursor_x: 0.0 }
+        World { left: 0.0, right: 1500.0, top: 30.0, floor: 900.0, windows, cursor_x: 0.0, screens: vec![] }
     }
 
     fn brain() -> Brain {
@@ -2129,7 +2210,8 @@ mod tests {
         brain.set_date(2027, 10, 29);
         brain.set_clock(1, 12 * 60);
         brain.set_clock(1, 12 * 60 + 1);
-        assert_eq!(brain.marks, [("fireworks", 0.0, 0.0)]);
+        assert_eq!(brain.marks.len(), 1);
+        assert_eq!(brain.marks[0].0, "fireworks");
         assert_eq!(brain.topper(), "🪔");
         brain.store.topper = "🐸".into();
         assert_eq!(brain.topper(), "🐸");
@@ -2146,6 +2228,35 @@ mod tests {
         let page = include_str!("../../src/fx.html");
         for mark in ["fireworks", "snow", "birthday", "confetti"] {
             assert!(page.contains(&format!("{mark}:")), "fx.html cannot draw {mark}");
+        }
+    }
+
+    #[test]
+    fn a_buddy_lives_on_the_monitor_it_is_dropped_on() {
+        let laptop = Rect { left: 0.0, top: 30.0, width: 1500.0, height: 870.0 };
+        let monitor = Rect { left: -1920.0, top: -100.0, width: 1920.0, height: 1050.0 };
+        let mut brain = brain();
+        let mut both = world(vec![]);
+        both.screens = vec![laptop, monitor];
+        brain.tick(&both);
+        drop_from(&mut brain, -900.0, 100.0);
+        run(&mut brain, &both, 300);
+        assert_eq!(brain.pets[0].y, 950.0 - SIZE);
+        assert!((-1920.0..=-SIZE).contains(&brain.pets[0].x));
+        assert!(!brain.same_screen());
+
+        brain.trick("battle", &both);
+        assert!(brain.same_screen(), "the other one comes over");
+        until(&mut brain, &both, |b| b.pets.iter().any(|pet| pet.act == "fight"));
+        assert!(brain.pets.iter().all(|pet| pet.x < 0.0));
+
+        // Unplugged.
+        brain.trick("walk", &both);
+        let alone = world(vec![]);
+        run(&mut brain, &alone, 300);
+        for pet in &brain.pets {
+            assert!((0.0..=1500.0 - SIZE).contains(&pet.x));
+            assert_eq!(pet.y, 900.0 - SIZE);
         }
     }
 
