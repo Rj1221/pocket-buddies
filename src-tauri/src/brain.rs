@@ -167,6 +167,28 @@ fn festival(today: (i32, u32, u32), birthday: &str) -> Option<(&'static str, &'s
 const GROWN_DAYS: u32 = 3;
 const LEGEND_DAYS: u32 = 14;
 
+const LINES: [[usize; 3]; 8] =
+    [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+
+/// Tic-tac-toe result: 0 not over, 1 the user, 2 the buddy, 3 a draw.
+fn winner(board: &[u8; 9]) -> u8 {
+    for [a, b, c] in LINES {
+        if board[a] != 0 && board[a] == board[b] && board[b] == board[c] {
+            return board[a];
+        }
+    }
+    if board.contains(&0) { 0 } else { 3 }
+}
+
+/// The empty cell that would give this player a line.
+fn finishing_cell(board: &[u8; 9], player: u8) -> Option<usize> {
+    (0..9).find(|&cell| {
+        let mut tried = *board;
+        tried[cell] = player;
+        board[cell] == 0 && winner(&tried) == player
+    })
+}
+
 const HEARTS: u8 = 5;
 const ROUND_TICKS: u32 = secs(2);
 
@@ -954,6 +976,31 @@ impl Brain {
         guest.x = x.clamp(screen.left, right);
         guest.y = screen.top + screen.height - size;
         (guest.airborne, guest.gliding, guest.fall_speed) = (false, false, 0.0);
+    }
+
+    /// Takes the board after the user's move, adds the buddy's and says who won.
+    pub fn tic_tac_toe(&mut self, board: &mut [u8; 9]) -> u8 {
+        let mut result = winner(board);
+        if result == 0 {
+            // It misses a block now and then, so it can be beaten.
+            let block = finishing_cell(board, 1).filter(|_| self.roll(4) > 0);
+            let cell = finishing_cell(board, 2).or(block).unwrap_or_else(|| {
+                let free: Vec<usize> = (0..9).filter(|&cell| board[cell] == 0).collect();
+                if board[4] == 0 { 4 } else { free[self.roll(free.len())] }
+            });
+            board[cell] = 2;
+            result = winner(board);
+        }
+        match result {
+            1 => {
+                self.store.xp += 5;
+                self.say_all("sad", secs(5), "You win! Again?");
+            }
+            2 => self.say_all("cheer", secs(5), "I win!"),
+            3 => self.say_all("wave", secs(5), "A draw!"),
+            _ => {}
+        }
+        result
     }
 
     fn say_all(&mut self, act: &'static str, ticks: u32, say: &str) {
@@ -2258,6 +2305,34 @@ mod tests {
             assert!((0.0..=1500.0 - SIZE).contains(&pet.x));
             assert_eq!(pet.y, 900.0 - SIZE);
         }
+    }
+
+    #[test]
+    fn tic_tac_toe_is_fair_and_can_be_won() {
+        for [a, b, c] in LINES {
+            let mut board = [0; 9];
+            (board[a], board[b], board[c]) = (1, 1, 1);
+            assert_eq!(winner(&board), 1);
+        }
+        assert_eq!(winner(&[1, 2, 1, 1, 2, 2, 2, 1, 1]), 3);
+        let mut brain = brain();
+        let mut results = [0; 4];
+        for game in 0..400 {
+            let mut board = [0; 9];
+            let result = loop {
+                let free: Vec<usize> = (0..9).filter(|&cell| board[cell] == 0).collect();
+                let cell = finishing_cell(&board, 1).unwrap_or(free[(game * 7 + free.len() * 3) % free.len()]);
+                board[cell] = 1;
+                let before = board;
+                let result = brain.tic_tac_toe(&mut board);
+                assert!((0..9).all(|cell| before[cell] == 0 || board[cell] == before[cell]), "took a used cell");
+                if result != 0 {
+                    break result;
+                }
+            };
+            results[result as usize] += 1;
+        }
+        assert!(results[1] > 0 && results[2] > 0, "{results:?}");
     }
 
     #[test]

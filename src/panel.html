@@ -32,6 +32,8 @@
   .buddies { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .preview { width: 190px; height: 190px; border: 0; display: block; margin: 0 auto; pointer-events: none; color-scheme: normal; }
   small { opacity: .65; }
+  .board { display: grid; grid-template-columns: repeat(3, 58px); gap: 6px; margin-bottom: 8px; }
+  .board button { height: 58px; font-size: 26px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
   .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
   .items button { font: inherit; font-size: 11px; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
   .items button b { display: block; font-size: 30px; }
@@ -107,6 +109,9 @@
     <button class="act" data-action="fireworks">🎆 Fireworks</button>
     <button class="act" data-action="snow">❄️ Snow</button>
     <button class="act" data-action="birthday">🎂 Birthday</button>
+    <h3>Tic-tac-toe <small>(you are ❌, win for +5 XP)</small></h3>
+    <div class="board" id="board"></div>
+    <div><span id="ttt-status"></span> <button class="act" id="ttt-new">New game</button></div>
     <h3>Together</h3><div id="duos"></div>
     <h3>Tricks</h3><div id="tricks"></div>
   </section>
@@ -391,6 +396,28 @@
     await saveSettings();
     load();
   };
+  // The rules and the buddy's moves live in the app; this only draws the board.
+  let board = Array(9).fill(0);
+  let result = 0;
+  let thinking = false;
+  function drawBoard() {
+    $('board').replaceChildren(...board.map((cell, index) => element('button', ['', '❌', '⭕'][cell], async () => {
+      if (thinking || result || board[index]) return;
+      thinking = true;
+      board[index] = 1;
+      drawBoard();
+      try {
+        ({ board, result } = await invoke('tic_tac_toe', { board }));
+      } finally {
+        thinking = false;
+      }
+      drawBoard();
+    })));
+    $('ttt-status').textContent = ['Your turn.', 'You win! 🎉', 'Your buddy wins!', 'A draw.'][result];
+  }
+  $('ttt-new').onclick = () => { board = Array(9).fill(0); result = 0; drawBoard(); };
+  drawBoard();
+
   $('todo-add').onclick = () => {
     const text = $('todo-text').value.trim();
     if (!text) return;

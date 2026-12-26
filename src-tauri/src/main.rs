@@ -331,6 +331,13 @@ fn wear_item(picture: String, shared: State<Mutex<Shared>>) {
 }
 
 #[tauri::command]
+fn tic_tac_toe(board: Vec<u8>, shared: State<Mutex<Shared>>) -> Result<Value, String> {
+    let mut board: [u8; 9] = board.try_into().map_err(|_| "The board needs 9 cells.")?;
+    let result = shared.lock().unwrap().brain.tic_tac_toe(&mut board);
+    Ok(json!({ "board": board, "result": result }))
+}
+
+#[tauri::command]
 fn save_character(name: String, data_url: String) -> Result<(), String> {
     write_character(&name, &data_url)
 }
@@ -697,7 +704,7 @@ fn main() {
         )
         .invoke_handler(tauri::generate_handler![
             ready, hold, drag, poke, dashboard, get_state, save_settings, save_todos,
-            save_character, action, wear_item
+            save_character, action, wear_item, tic_tac_toe
         ])
         .on_window_event(|window, event| {
             // Closing the dashboard only hides it, so it can be opened again.
