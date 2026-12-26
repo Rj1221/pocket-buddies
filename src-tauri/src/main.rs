@@ -675,6 +675,8 @@ fn animate(app: AppHandle) {
             let Some(window) = windows.get(index) else {
                 continue;
             };
+            // A new pose may sit on another side of the window, so the window moves with it.
+            let posed = art.is_some();
             if let Some(art) = art {
                 let art = serde_json::to_string(&art).unwrap_or_else(|_| "null".into());
                 if let Err(error) = window.eval(format!("render({state},{art})")) {
@@ -683,7 +685,7 @@ fn animate(app: AppHandle) {
                 eprintln!("pet{index} {state}");
             }
             // Moving a window is costly; every other tick still looks like walking.
-            if let Some((x, y, size)) = position.filter(|_| tick % 2 == 0) {
+            if let Some((x, y, size)) = position.filter(|_| posed || tick % 2 == 0) {
                 // Size before position: resizing moves the top edge on macOS.
                 if placed[index].2 != size {
                     let _ = window.set_size(LogicalSize::new(size * 1.5, size * 1.5));

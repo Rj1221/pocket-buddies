@@ -18,8 +18,10 @@
   [data-side="right"] #box { left: 33.333%; rotate: -90deg; }
   [data-side="left"] #box { left: 0; rotate: 90deg; }
   [data-side="top"] #box { rotate: 180deg; }
-  :is([data-high="yes"], [data-side="right"], [data-side="left"]) #say { top: auto; bottom: 3%; }
+  [data-high="yes"] #say { top: auto; bottom: 3%; }
   [data-high="yes"] .p-balloon { transform: translateY(26px); }
+  [data-kind="fox"] .p-balloon > :is(ellipse:first-of-type, path:last-of-type) { fill: #ff9a3c; }
+  [data-kind="bunnykid"] .p-balloon > :is(ellipse:first-of-type, path:last-of-type) { fill: #bfe8ff; opacity: .75; }
   [data-leap="yes"] #box { animation: tumble 1s linear infinite; }
   @keyframes tumble { to { rotate: 360deg; } }
   [data-mood="zip"] .p-zip { display: inline; }
@@ -30,7 +32,7 @@
   [data-mood="zip"] .arm-r { transform: rotate(-150deg); }
   [data-mood="zip"] :is(.leg-l, .leg-r) { animation: step .5s steps(1) infinite; }
   [hidden] { display: none !important; }
-  #say { position: absolute; top: 3%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 92%; text-align: center; background: #fff; color: #2a2a35; border-radius: 12px; padding: 4px 10px; font-size: 13px; font-weight: 600; box-shadow: 0 1px 5px #0005; }
+  #say { position: absolute; top: 3%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 92%; text-align: center; background: #fff; color: #2a2a35; border-radius: 12px; padding: 4px 10px; font-size: 13px; font-weight: 600; box-shadow: 0 1px 5px #0005; z-index: 1; }
 
   /* Looks. Every character is the same body with different colours and parts. */
   [data-skin] { --skin: #ffdcc2; --hair: #4a2f6b; --top: #5b8def; --sleeve: #4a78d6; --leg: #3d4470; --shoe: #ff8f5a; --belly: #5b8def; --eye: #2a7fb8; --paw: #ffdcc2; }
@@ -496,7 +498,7 @@
   [data-mood="fly"] .arm-l { transform: rotate(100deg); }
   [data-mood="fly"] .arm-r { transform: rotate(-100deg); }
   body[data-mood="fly"] .e-shadow { display: none; }
-  body:is([data-mood="zip"], [data-leap="yes"]) .e-shadow { display: none !important; }
+  body:is([data-mood="zip"], [data-leap="yes"], [data-side="top"][data-mood="wave"]) .e-shadow { display: none !important; }
   body[data-kind="dragon"][data-mood="fly"] .tail { animation: flap .5s steps(2) infinite alternate; }
   body:not([data-kind="dragon"])[data-mood="fly"] .e-sparkle { display: inline; }
   [data-mood="tangled"] .chibi { animation: shake .5s steps(2) infinite; }
@@ -561,7 +563,7 @@
   <g class="prop p-swing" stroke="#c9ccd8" stroke-width="2.5" fill="none">
     <path d="M14 -34 V93 M82 -34 V93"/>
   </g>
-  <g class="prop p-balloon"><path d="M67 62 Q82 44 84 18" fill="none" stroke="#c9ccd8" stroke-width="1.5"/><ellipse cx="84" cy="0" rx="15" ry="19" fill="#ff5d7a"/><path d="M84 18 l-4 6 h8 z" fill="#ff5d7a"/><ellipse cx="79" cy="-7" rx="3.5" ry="6" fill="#fff" opacity=".5"/></g>
+  <g class="prop p-balloon"><path d="M67 62 Q82 44 84 18" fill="none" stroke="#c9ccd8" stroke-width="1.5"/><ellipse cx="84" cy="0" rx="15" ry="19" fill="#ff5d7a"/><path d="M84 18 l-4 6 h8 z" fill="#ff5d7a"/><ellipse cx="79" cy="-7" rx="3.5" ry="6" fill="#fff" opacity=".5"/><text class="snack" x="85" y="6" font-size="15" text-anchor="middle"></text></g>
 
   <g class="prop p-aura"><path d="M48 -20 Q58 4 72 -6 Q72 18 96 14 Q86 36 108 48 Q88 58 100 82 Q80 78 82 100 H14 Q16 78 -4 82 Q8 58 -12 48 Q10 36 0 14 Q24 18 24 -6 Q38 4 48 -20 Z" fill="#ffd93b" opacity=".75"/><path d="M48 -2 Q58 18 72 14 Q72 34 88 40 Q76 54 86 78 Q70 78 68 98 H28 Q26 78 10 78 Q20 54 8 40 Q24 34 24 14 Q38 18 48 -2 Z" fill="#fff4a8" opacity=".85"/></g>
   <g id="passenger" class="duo" transform="translate(-31 -1)"></g>

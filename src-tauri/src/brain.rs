@@ -1263,9 +1263,12 @@ impl Brain {
         let (left, top) = (area.left, area.top);
         let (right, floor) = ((left + area.width - size).max(left), (top + area.height - size).max(top));
         let near = |a: f64, b: f64| (a - b).abs() < 2.0;
+        // fx.html has one window, on one screen at a time, so a second buddy on another monitor
+        // goes without lines instead of dragging the first one's across.
+        let roped = index == 0 || self.same_screen();
 
         let corner = (near(from.0, left) || near(from.0, right)) && near(from.1, top);
-        let dangle = corner && !tour.dangled && skin != "dragon" && self.roll(3) == 0;
+        let dangle = corner && roped && !tour.dangled && skin != "dragon" && self.roll(3) == 0;
         let to = if dangle {
             tour.dangled = true;
             Some((from.0, top + (floor - top) * 0.55))
@@ -1307,6 +1310,7 @@ impl Brain {
         } else {
             [Path::Rope, Path::Jump, Path::Float][self.roll(3)]
         };
+        let path = if path == Path::Rope && !roped { Path::Jump } else { path };
         let flying = style(&skin).flying;
         // Act, what is said, and points covered in a tick.
         let (act, say, pace) = match path {
@@ -2815,6 +2819,31 @@ mod tests {
             assert!((1500.0..=3420.0 - SIZE).contains(&pet.x), "left its monitor at {}", pet.x);
             assert!((0.0..=1080.0 - SIZE).contains(&pet.y));
         }
+    }
+
+    #[test]
+    fn a_buddy_on_another_monitor_tours_without_a_rope() {
+        let laptop = Rect { left: 0.0, top: 30.0, width: 1500.0, height: 870.0 };
+        let monitor = Rect { left: 1500.0, top: 0.0, width: 1920.0, height: 1080.0 };
+        let mut both = world(vec![]);
+        both.screens = vec![laptop, monitor];
+        let mut ropes = 0;
+        for seed in 0..10 {
+            let mut brain = brain();
+            brain.random = seed * 7919 + 1;
+            brain.tick(&both);
+            (brain.pets[0].x, brain.pets[1].x) = (300.0, 2400.0);
+            brain.trick("tour", &both);
+            while brain.pets.iter().any(|pet| pet.tour.is_some()) {
+                brain.tick(&both);
+                for rope in brain.ropes.drain(..) {
+                    assert!(rope.from.0 <= 1500.0 && rope.to.0 <= 1500.0, "a rope on the other monitor");
+                    ropes += 1;
+                }
+                assert!(brain.pets[1].act != "zip", "zipping on nothing");
+            }
+        }
+        assert!(ropes > 0);
     }
 
     #[test]
