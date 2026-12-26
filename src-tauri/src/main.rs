@@ -741,6 +741,8 @@ fn main() {
             for screen in &screens {
                 eprintln!("screen full={:?} usable={:?}", screen.full, screen.usable);
             }
+            #[cfg(target_os = "macos")]
+            platform::below_buddies(app.get_webview_window("fx").ok_or("fx window missing")?.ns_window()?);
             let seed = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
             let store = load_store();
             let first_run = !store.settings.onboarded;
