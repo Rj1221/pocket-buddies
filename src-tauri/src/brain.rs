@@ -18,12 +18,12 @@ pub const ACTS: &[&str] = &[
     "walk", "run", "sit", "sleep", "dance", "sing", "stunt", "bike", "car", "swing", "skate",
     "balloon", "read", "wave", "love", "eat", "cheer", "sad", "work", "alert", "chase", "scared",
     "roll", "bamboo", "nap", "guitar", "kite", "umbrella", "fish", "football", "yoga", "coffee",
-    "bubbles", "cake", "special", "zap", "drained",
+    "bubbles", "cake", "special", "zap", "drained", "plane", "boat",
 ];
 /// Acts that need both buddies.
 pub const DUOS: &[&str] = &["fight", "hug", "highfive"];
 /// Acts where the second buddy climbs on and rides along.
-const RIDES: &[&str] = &["bike", "car", "swing"];
+const RIDES: &[&str] = &["bike", "car", "swing", "plane", "boat"];
 pub const EVENTS: &[&str] = &[
     "working", "permission", "done", "commit", "pass", "fail", "battery_low", "cpu_high", "idle",
     "back", "code_app", "design_app", "chat_app", "study_app", "game_app", "music_app", "water",
@@ -340,6 +340,29 @@ fn thoughts(skin: &str) -> [&'static str; 4] {
         "dragon" => ["Where is my treasure?", "Toast, anyone? I can.", "Flying beats stairs.", "Was I ever this small?"],
         "dino" => ["Meteor? What meteor?", "Tiny arms, big dreams", "Stomp softly. Or not.", "Am I extinct? Rude."],
         _ => ["Hmm...", "What if...", "I wonder...", "Never mind."],
+    }
+}
+
+/// The liquid a character sails on, as fx.html names it.
+fn sea_of(skin: &str) -> &'static str {
+    match skin {
+        "dragon" => "sea_dragon",
+        "panda" => "sea_panda",
+        "cat" => "sea_cat",
+        "calico" => "sea_calico",
+        "bunny" => "sea_bunny",
+        "shiba" => "sea_shiba",
+        "redpanda" => "sea_redpanda",
+        "fox" => "sea_fox",
+        "bear" => "sea_bear",
+        "koala" => "sea_koala",
+        "boy" => "sea_boy",
+        "girl" => "sea_girl",
+        "neutral" => "sea_neutral",
+        "pandakid" => "sea_pandakid",
+        "bunnykid" => "sea_bunnykid",
+        "dino" => "sea_dino",
+        _ => "sea_custom",
     }
 }
 
@@ -709,6 +732,7 @@ fn count_down(pet: &mut Pet) {
 fn hover(act: &str, flies: bool, cruise: f64) -> Option<f64> {
     match act {
         "fly" if flies => Some(cruise),
+        "plane" => Some(cruise),
         // Someone lifted off the ground by a friend's move.
         "fly" => Some(1.0),
         "blaze" => Some(0.35),
@@ -868,6 +892,8 @@ fn step(pet: &mut Pet, settings: &Settings, world: &World, flies: bool) -> bool 
         "run" => 6.0,
         "bike" => 7.0,
         "car" => 9.0,
+        "plane" => 7.0,
+        "boat" => 2.5,
         "chase" => {
             let gap = world.cursor_x - (pet.x + size / 2.0);
             if gap.abs() < size / 2.0 {
@@ -945,6 +971,10 @@ pub struct Brain {
     today: (i32, u32, u32),
     /// Focus mode: sit in a corner until switched off.
     pub calm: bool,
+    /// The show now running was their own idea.
+    unasked: bool,
+    /// The sea is drawn across the screen.
+    afloat: bool,
     /// Monitors as of the last tick.
     screens: Vec<Rect>,
     /// (focusing, ticks left)
@@ -987,6 +1017,8 @@ impl Brain {
             today: (0, 0, 0),
             screens: Vec::new(),
             calm: false,
+            unasked: false,
+            afloat: false,
         }
     }
 
@@ -1064,6 +1096,8 @@ impl Brain {
         let (x, y, direction) = (self.pets[0].x, self.pets[0].y, self.pets[0].direction);
         let second = &mut self.pets[1];
         second.start("walk", 0, "That was fun!");
+        // Getting off a plane means floating down, not falling.
+        (second.gliding, second.airborne) = (true, false);
         second.say_ticks = secs(2);
         second.x = x - direction * size * 0.7;
         second.y = y;
@@ -1516,19 +1550,19 @@ impl Brain {
             return;
         }
         self.gather(actor);
-        self.face_off();
+        self.face_off(0.4);
         self.scene = Some(Scene { actor, stage: 0, ticks_left: secs(8), script });
     }
 
     /// Far enough apart that a flame or spear reaches the friend without covering it.
-    fn face_off(&mut self) {
+    fn face_off(&mut self, half_gap: f64) {
         let size = self.store.settings.size;
         let middle = (self.pets[0].x + self.pets[1].x) / 2.0;
         let first_is_left = self.pets[0].x <= self.pets[1].x;
         for (index, pet) in self.pets.iter_mut().enumerate() {
             let left_side = (index == 0) == first_is_left;
             pet.start("walk", 0, "");
-            pet.target_x = Some(middle + if left_side { -size * 0.4 } else { size * 0.4 });
+            pet.target_x = Some(middle + if left_side { -size * half_gap } else { size * half_gap });
         }
     }
 
@@ -1536,7 +1570,7 @@ impl Brain {
         self.end_ride();
         self.scene = None;
         self.gather(0);
-        self.face_off();
+        self.face_off(0.4);
         self.pets[0].talk("Click to cheer me!");
         let attacker = self.roll(2);
         self.battle = Some(Battle {
@@ -1557,8 +1591,9 @@ impl Brain {
             return;
         }
         self.gather(0);
+        // Wide enough that the decks do not cover the dancer.
         if self.pet_count() == 2 {
-            self.face_off();
+            self.face_off(0.85);
         }
         self.pets[0].talk("Party time!");
         let dj = self.roll(self.pet_count());
@@ -1664,7 +1699,7 @@ impl Brain {
                     pet.start("walk", 0, "");
                 }
             } else {
-                self.face_off();
+                self.face_off(0.4);
                 battle.arriving = true;
                 battle.ticks_left = secs(8);
                 self.battle = Some(battle);
@@ -1837,6 +1872,7 @@ impl Brain {
     }
 
     pub fn trick(&mut self, name: &str, world: &World) {
+        self.unasked = false;
         let two = self.pet_count() == 2;
         self.stop_battle();
         if name == "party" {
@@ -1928,6 +1964,8 @@ impl Brain {
                 "stunt" => "Watch this!",
                 "bike" => "Ring ring!",
                 "car" => "Vroom vroom!",
+                "plane" => "Take off!",
+                "boat" => "Ahoy!",
                 "swing" => "Wheee!",
                 "skate" => "Coming through!",
                 "balloon" => "I can fly!",
@@ -2007,6 +2045,19 @@ impl Brain {
         }
     }
 
+    /// Fills the bottom of the screen while they sail, and drains it when they stop.
+    fn tide(&mut self) {
+        let sailing = self.pets[0].act == "boat" && !self.pets[0].held && !self.unasked;
+        if sailing == self.afloat {
+            return;
+        }
+        self.afloat = sailing;
+        let half = self.store.settings.size / 2.0;
+        let (x, feet) = (self.pets[0].x + half, self.pets[0].y + self.store.settings.size);
+        let kind = if sailing { sea_of(&self.store.settings.skins[0]) } else { "sea_off" };
+        self.marks.push((kind, x, feet));
+    }
+
     /// While focusing, each buddy goes to the bottom right of its own screen and stays there.
     fn sit_quietly(&mut self, world: &World) {
         let size = self.store.settings.size;
@@ -2049,7 +2100,7 @@ impl Brain {
             && self.battle.is_none()
             && self.party.is_none()
             && self.pets[..self.pet_count()].iter().all(|pet| {
-                !pet.held && !pet.flung && pet.act == "walk" && pet.target_x.is_none() && pet.fall_speed == 0.0
+                !pet.held && !pet.flung && !pet.gliding && pet.act == "walk" && pet.target_x.is_none() && pet.fall_speed == 0.0
             })
     }
 
@@ -2071,11 +2122,11 @@ impl Brain {
         const SOLO: &[&str] = &[
             "dance", "sing", "stunt", "bike", "car", "swing", "skate", "balloon", "read", "run",
             "sit", "wave", "love", "climb", "chase", "roll", "bamboo", "nap", "guitar", "kite",
-            "umbrella", "fish", "football", "yoga", "coffee", "bubbles", "cake", "special",
+            "umbrella", "fish", "football", "yoga", "coffee", "bubbles", "cake", "plane", "boat", "special",
             "special", "special", "snack", "snack", "hobby", "hobby", "hobby", "think", "think", "think", "think",
         ];
         const TOGETHER: &[&str] =
-            &["fight", "hug", "highfive", "dance", "sing", "bike", "car", "swing"];
+            &["fight", "hug", "highfive", "dance", "sing", "bike", "car", "swing", "plane", "boat"];
         // A show they start themselves never pulls one of them off its monitor.
         let together = self.pet_count() == 2 && self.same_screen() && self.roll(2) == 0;
         let list = if together { TOGETHER } else { SOLO };
@@ -2102,6 +2153,7 @@ impl Brain {
             choice = "special2";
         }
         self.trick(choice, world);
+        self.unasked = true;
     }
 
     fn timers(&mut self) {
@@ -2188,6 +2240,7 @@ impl Brain {
         self.run_scene(world);
         self.run_battle();
         self.run_party();
+        self.tide();
         if self.focusing() {
             self.sit_quietly(world);
         }
@@ -2210,6 +2263,8 @@ impl Brain {
                 self.riding = true;
                 let say = match act {
                     "car" => "Road trip!",
+                    "plane" => "We're flying!",
+                    "boat" => "All aboard!",
                     "swing" => "Push me higher!",
                     _ => "Hold on tight!",
                 };
@@ -2806,6 +2861,52 @@ mod tests {
         brain.hidden_by_user();
         assert!(brain.party.is_none());
         assert_eq!(brain.marks.last().unwrap().0, "party_off");
+    }
+
+    #[test]
+    fn two_fly_and_come_down_without_a_fall() {
+        let mut brain = brain();
+        let world = world(vec![]);
+        brain.trick("plane", &world);
+        until(&mut brain, &world, |b| b.riding);
+        until(&mut brain, &world, |b| b.pets[0].y < 500.0);
+        for _ in 0..secs(20) {
+            brain.tick(&world);
+            for pet in &brain.pets {
+                assert!(!matches!(look(pet, SIZE, 900.0), "falling" | "dizzy"));
+            }
+        }
+        assert!(brain.pets.iter().all(|pet| pet.y == 900.0 - SIZE));
+    }
+
+    #[test]
+    fn every_character_sails_its_own_sea_in_its_own_boat() {
+        let seas: std::collections::HashSet<&str> = SKINS.iter().map(|skin| sea_of(skin)).collect();
+        assert_eq!(seas.len(), SKINS.len());
+        let (fx, page) = (include_str!("../../src/fx.html"), include_str!("../../src/index.html"));
+        for skin in SKINS.iter().copied().chain(["custom"]) {
+            assert!(fx.contains(&format!("sea_{skin}:")), "fx.html has no sea for {skin}");
+            assert!(page.contains(&format!("thing t-{skin}")), "no boat for {skin}");
+        }
+        let mut brain = brain();
+        brain.store.settings.two_pets = false;
+        brain.store.settings.skins[0] = "bear".into();
+        let world = world(vec![]);
+        brain.trick("boat", &world);
+        brain.tick(&world);
+        assert_eq!(brain.marks.last().unwrap().0, "sea_bear");
+        brain.trick("walk", &world);
+        brain.tick(&world);
+        assert_eq!(brain.marks.last().unwrap().0, "sea_off");
+
+        // A boat of their own choosing stays in their own little window.
+        brain.marks.clear();
+        brain.store.settings.entertain = true;
+        brain.store.settings.pace = "party".into();
+        for _ in 0..secs(1200) {
+            brain.tick(&world);
+        }
+        assert!(brain.marks.iter().all(|mark| !mark.0.starts_with("sea_")));
     }
 
     #[test]

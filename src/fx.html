@@ -29,6 +29,11 @@
   @keyframes bounce { from { transform: scaleY(.18); } to { transform: scaleY(1); } }
   #party .note { position: absolute; bottom: 0; font-size: 44px; animation: rise 5s steps(50) infinite; }
   @keyframes rise { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-70vh) rotate(30deg); opacity: 0; } }
+  .tide { position: absolute; left: 0; width: 200%; animation: roll 4s steps(32) infinite; }
+  .tide.back { animation-duration: 7s; animation-direction: reverse; opacity: .55; }
+  @keyframes roll { from { transform: translateX(-50%); } to { transform: translateX(0); } }
+  .float { position: absolute; font-size: 38px; animation: bobble 1.6s steps(8) infinite alternate; }
+  @keyframes bobble { from { transform: translateY(-7px) rotate(-10deg); } to { transform: translateY(9px) rotate(10deg); } }
   .snow { animation: snowfall 4s linear forwards; }
   @keyframes snowfall { from { transform: translateY(-120px); } to { transform: translateY(180px); } }
   .burst { transform-box: fill-box; transform-origin: center; animation: burst 1.3s steps(12) 3 backwards; }
@@ -310,16 +315,40 @@
     crack_custom: (x, y) => burst(x, y, 9, (a) => glass(ray(x, y, a, between(100, 240), 0.45))),
   };
 
-  function party() {
+  // The dance floor is where the buddies are: a pool of light there and no bars behind them.
+  function party(x, y) {
     const colours = ['#ff4fa3', '#4fd8ff', '#ffe14f', '#8dff6a', '#b57bff', '#ff8c4f'];
     const pick = (i) => colours[i % colours.length];
     lights.innerHTML = '<div class="shade"></div>'
       + some(6, (i) => `<div class="beam" style="left:${8 + i * 17}vw;background:linear-gradient(${pick(i)},transparent);animation-delay:-${i * 1.3}s"></div>`)
       + some(36, (i) => `<div class="dot" style="left:${between(3, 96)}vw;top:${between(8, 82)}vh;background:${pick(i)};animation-delay:-${between(0, 6)}s"></div>`)
       + some(16, (i) => `<div class="tile" style="left:${i * 6.25}vw;width:6.25vw;background:${pick(i)};animation-delay:-${i * 0.45}s"></div>`)
-      + some(32, (i) => `<div class="bar" style="left:${i * 3.125 + 0.5}vw;width:2.1vw;height:${between(50, 170)}px;background:${pick(i)};animation-delay:-${between(0, 2)}s"></div>`)
+      + `<div style="position:absolute;left:${x - 280}px;bottom:0;width:560px;height:110px;border-radius:50%;background:radial-gradient(closest-side,#fff8,transparent)"></div>`
+      + some(32, (i) => Math.abs((i * 3.125 + 1.5) / 100 * innerWidth - x) < 300 ? '' : `<div class="bar" style="left:${i * 3.125 + 0.5}vw;width:2.1vw;height:${between(40, 110)}px;background:${pick(i)};animation-delay:-${between(0, 2)}s"></div>`)
       + some(10, (i) => `<div class="note" style="left:${between(4, 94)}vw;color:${pick(i)};animation-delay:-${between(0, 5)}s">${['♪', '♫', '♬'][i % 3]}</div>`)
       + '<div class="ball">🪩</div>';
+  }
+
+  // Each character sails on something of its own: [top colour, deep colour, what floats in it].
+  const SEAS = {
+    sea_dragon: ['#ff8c2f', '#b81d00', '🔥'], sea_panda: ['#9fe3a8', '#2f8f5a', '🎋'],
+    sea_cat: ['#fffaf0', '#e6d6b8', '🐟'], sea_calico: ['#ffe27a', '#c9930a', '🪙'],
+    sea_bunny: ['#ffb45c', '#e06a12', '🥕'], sea_shiba: ['#c79a6b', '#7a4a22', '🦴'],
+    sea_redpanda: ['#ffd0a0', '#d9682f', '🍎'], sea_fox: ['#8f8cf0', '#2c2670', '⭐'],
+    sea_bear: ['#ffc23d', '#c97a00', '🍯'], sea_koala: ['#a8e6cf', '#3f8f76', '🌿'],
+    sea_boy: ['#6fd0ff', '#1668b8', '🐠'], sea_girl: ['#ffb3d9', '#d9508f', '🌸'],
+    sea_neutral: ['#ff7a5c', '#b8321d', '🍕'], sea_pandakid: ['#cde88a', '#6f9a2e', '🍡'],
+    sea_bunnykid: ['#e8f6ff', '#9fd0f0', '🫧'], sea_dino: ['#9fcf4a', '#3f6b1a', '🥚'],
+    sea_custom: ['#6fd0ff', '#1668b8', '🐚'],
+  };
+  function sea(kind, floor) {
+    const [top, deep, floating] = SEAS[kind] || SEAS.sea_custom;
+    const surface = Math.min(floor, innerHeight) - 62;
+    const depth = innerHeight - surface;
+    const wave = (colour, lift) => `<svg width="100%" height="${depth + 20}" viewBox="0 0 1600 ${depth + 20}" preserveAspectRatio="none"><path fill="${colour}" d="M0 20 ${some(16, () => `q25 ${-lift} 50 0 t50 0 `)}V${depth + 20} H0 Z"/></svg>`;
+    lights.innerHTML = `<div style="position:absolute;left:0;right:0;top:${surface - 20}px;bottom:0;overflow:hidden;opacity:.82">`
+      + `<div class="tide back" style="top:-4px">${wave(deep, 22)}</div><div class="tide" style="top:8px">${wave(top, 16)}</div></div>`
+      + some(14, (i) => `<div class="float" style="left:${between(2, 96)}vw;top:${surface + between(8, Math.max(10, depth - 46))}px;animation-delay:-${between(0, 3)}s">${floating}</div>`);
   }
 
   // The width and height are passed in: the window may still be resizing to another monitor.

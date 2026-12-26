@@ -88,7 +88,7 @@
       <label>Two buddies <input type="checkbox" id="two_pets"></label>
       <label>Size <input type="range" id="size" min="96" max="256" step="8"></label>
       <label>Speed <input type="range" id="speed" min="0.25" max="3" step="0.25"></label>
-      <label>Dragon flying height <input type="range" id="flight_height" min="0.3" max="6" step="0.1"></label>
+      <label>Flying height <input type="range" id="flight_height" min="0.3" max="6" step="0.1"></label>
     </div>
     <h3>Outfits <small>(level up to unlock)</small></h3>
     <div class="card" id="wear"></div>
@@ -193,7 +193,7 @@
   const NUMBERS = ['size', 'speed', 'flight_height', 'big_drop', 'water_minutes', 'break_minutes'];
   const CHECKS = ['two_pets', 'entertain', 'sound', 'refresh_effect'];
   const WEAR = { hat: 2, glasses: 3, cape: 4, crown: 6 };
-  const LABELS = { boy: 'Boy', girl: 'Girl', neutral: 'Neutral', cat: 'Cat', panda: 'Panda', calico: 'Calico cat', redpanda: 'Red panda', pandakid: 'Panda hoodie kid', bunnykid: 'Bunny hoodie kid', dino: 'Dinosaur', calm: 'Calm', normal: 'Normal', party: 'Party', special: '✨ Signature move', zap: '⚡ Charger in', drained: '🔌 Charger out' };
+  const LABELS = { boy: 'Boy', girl: 'Girl', neutral: 'Neutral', cat: 'Cat', panda: 'Panda', calico: 'Calico cat', redpanda: 'Red panda', pandakid: 'Panda hoodie kid', bunnykid: 'Bunny hoodie kid', dino: 'Dinosaur', calm: 'Calm', normal: 'Normal', party: 'Party', special: '✨ Signature move', zap: '⚡ Charger in', drained: '🔌 Charger out', plane: '✈️ Plane', boat: '🚢 Ship' };
   let state;
   let settings;
   let todos = [];
@@ -353,7 +353,7 @@
       button.className = 'act';
       return button;
     }));
-    buttons('duos', ['battle', ...state.duos, 'dance', 'sing', 'bike', 'car', 'swing']);
+    buttons('duos', ['battle', ...state.duos, 'dance', 'sing', 'bike', 'car', 'swing', 'plane', 'boat']);
     buttons('tricks', [...state.acts.filter((act) => !['walk', 'dance', 'sing', 'special'].includes(act)), 'climb']);
     drawMoves();
     $('welcome').classList.toggle('on', !settings.onboarded);

@@ -33,6 +33,8 @@ together, swing, sing, squabble and hug it out, and they cheer you on while you 
 - **Deep thoughts:** now and then one stops to wonder about something only its kind would
 - **DJ party:** one takes the decks, the other hits the floor, then they swap. Disco ball,
   spotlights and a light-up floor, and every character has its own dance. Turn on sound for a beat
+- **Fly and sail:** every character has its own craft (a honey barrel, a bamboo raft, a rocket, a
+  swan) on its own sea, and Ship fills the bottom of the screen with it
 - **React:** pick one up, lift it high, drop it. A big fall ripples the whole screen. Plug the
   charger in and lightning strikes; pull it out and they run flat
 - **Ride together:** one starts pedalling, the other runs over and hops on

@@ -588,13 +588,15 @@ fn animate(app: AppHandle) {
             hide_now = hidden;
             // Drained even when not shown, so marks never pile up for later.
             for (kind, x, y) in std::mem::take(&mut shared.brain.marks) {
-                if kind == "party_off" {
+                if kind == "party_off" || kind == "sea_off" {
                     lights_off = true;
                 } else if !hidden && shared.brain.store.settings.refresh_effect {
                     let (area, x, y) = on_screen(x, y);
                     let (w, h) = (area.width, area.height);
-                    let (script, lasts) = if kind == "party" {
-                        ("party()".to_string(), Duration::from_secs(40))
+                    let (script, lasts) = if kind.starts_with("sea_") {
+                        (format!("sea(\"{kind}\",{y:.0})"), Duration::from_secs(30))
+                    } else if kind == "party" {
+                        (format!("party({x:.0},{y:.0})"), Duration::from_secs(40))
                     } else {
                         (format!("mark(\"{kind}\",{x:.0},{y:.0},{w:.0},{h:.0})"), Duration::from_secs(4))
                     };
