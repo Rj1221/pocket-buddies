@@ -464,6 +464,10 @@ fn animate(app: AppHandle) {
     let (mut busy, mut low) = (false, false);
     let mut powered = platform::plugged_in();
     let mut effects_until: Option<Instant> = None;
+    // How long a tick really takes against how long it should, so that a web drawn by the
+    // effect page keeps time with the buddy hanging from it.
+    let mut pace = 1.0;
+    let mut ticked = Instant::now();
     let mut scale = app.state::<Mutex<Shared>>().lock().unwrap().scale;
 
     for tick in 0u64.. {
@@ -608,11 +612,18 @@ fn animate(app: AppHandle) {
                 if !hidden && shared.brain.store.settings.refresh_effect {
                     let (area, x1, y1) = on_screen(rope.from.0, rope.from.1);
                     let (x2, y2) = (rope.to.0 - area.left, rope.to.1 - area.top);
-                    let script = format!(
-                        "rope(\"{}\",{x1:.0},{y1:.0},{x2:.0},{y2:.0},{},{})",
-                        rope.kind, rope.ms, rope.reel
-                    );
-                    marks.push((area, script, Duration::from_millis(rope.ms)));
+                    let ms = (rope.ms as f64 * pace) as u64;
+                    let script = if rope.swing.is_empty() {
+                        format!(
+                            "rope(\"{}\",{x1:.0},{y1:.0},{x2:.0},{y2:.0},{ms},{})",
+                            rope.kind, rope.reel
+                        )
+                    } else {
+                        let points: Vec<[f64; 2]> =
+                            rope.swing.iter().map(|point| [point.0 - area.left, point.1 - area.top]).collect();
+                        format!("swing(\"{}\",{x1:.0},{y1:.0},{},{ms})", rope.kind, json!(points))
+                    };
+                    marks.push((area, script, Duration::from_millis(ms + 400)));
                 }
             }
             let riding = shared.brain.riding;
@@ -733,6 +744,8 @@ fn animate(app: AppHandle) {
             effects_until = None;
         }
         thread::sleep(Duration::from_millis(TICK_MS));
+        pace = 0.95 * pace + 0.05 * (ticked.elapsed().as_secs_f64() * 1000.0 / TICK_MS as f64).clamp(1.0, 2.0);
+        ticked = Instant::now();
     }
 }
 

@@ -33,6 +33,7 @@ pub const ROLES: &[&str] =
     &["developer", "designer", "manager", "student", "writer", "gamer", "other"];
 pub const SKINS: &[&str] = &[
     "panda", "calico", "bunny", "shiba", "redpanda", "fox", "bear", "koala", "dragon", "pandakid",
+    "spiderkid",
     "bunnykid", "cat", "boy", "girl", "neutral", "dino",
 ];
 
@@ -82,6 +83,7 @@ fn script(skin: &str) -> Script {
         "bear" => story("My honey!", ("eat", "Just a taste"), Actor, ("eat", "All mine!"), ("sad", "So sticky...")),
         "koala" => story("My tree.", ("sit", "Can I join?"), No, ("nap", "Zzz"), ("nap", "")),
         "pandakid" => story("Lollipop!", ("cheer", "Share it!"), Friend, ("hug", "Okay, we share"), ("hug", "")),
+        "spiderkid" => story("Web shot! Gotcha!", ("webbed", "So sticky!"), No, ("dance", "Web star!"), ("sad", "Unwrap me!")),
         "dino" => story("STOMP!", ("fly", "Earthquake!"), No, ("cheer", "Big feet!"), ("dizzy", "Still shaking")),
         "bunnykid" => story("Big bubble!", ("splat", "Ewww!"), Friend, ("love", "Sorry!"), ("cheer", "Got you back!")),
         _ => story("Watch this!", ("cheer", "Wow!"), No, ("love", ""), ("love", "")),
@@ -247,6 +249,7 @@ fn favourite(skin: &str) -> Favourite {
         "bear" => f("🍯", "Honey! All mine", "Honey... honey...", ("fish", "Gone fishing")),
         "koala" => f("🌿", "Fresh leaves, yum", "Leaves, please", ("sit", "Just chilling")),
         "pandakid" => f("🍡", "Dango! Yay!", "Snack time?", ("car", "Beep beep")),
+        "spiderkid" => f("🫐", "Berry good!", "Any berries?", ("fish", "Fishing with my web")),
         "bunnykid" => f("🍦", "Ice cream!", "Ice cream? Please?", ("bubbles", "Look, bubbles!")),
         "dragon" => f("🌶️", "Spicy! Hot hot!", "Something spicy...", ("balloon", "Up I go")),
         "dino" => f("🍖", "Big meaty bite!", "Dino is hungry!", ("dance", "Dino dance")),
@@ -291,6 +294,7 @@ fn style(skin: &str) -> Style {
         "girl" => s(0.55, 0.7, ("fly", "Wheee!"), ("dance", "Ten out of ten"), "sparkle", "Glitter bomb!"),
         "neutral" => s(0.45, 1.0, ("stunt", "Action shot!"), ("wave", "Did you get that?"), "photos", "Say cheese!"),
         "pandakid" => s(0.72, 0.9, ("roll", "Again again!"), ("cheer", "One more!"), "candy", "Candy rain!"),
+        "spiderkid" => s(0.0, 0.7, ("stunt", "Web save!"), ("wave", "Stuck the landing"), "webs", "Webs everywhere!"),
         "dino" => s(0.25, 1.6, ("run", "Rawr-wee!"), ("cheer", "STOMP!"), "tracks", "Dino stomp!"),
         "bunnykid" => s(0.68, 0.6, ("balloon", "I'm a bubble!"), ("splat", "Pop!"), "gum", "Gum bubble!"),
         _ => s(0.5, 1.0, ("stunt", "Whoa!"), ("dizzy", "Phew"), "confetti", "Surprise!"),
@@ -314,6 +318,7 @@ fn crack_of(skin: &str) -> &'static str {
         "girl" => "crack_girl",
         "neutral" => "crack_neutral",
         "pandakid" => "crack_pandakid",
+        "spiderkid" => "crack_spiderkid",
         "bunnykid" => "crack_bunnykid",
         "dino" => "crack_dino",
         _ => "crack_custom",
@@ -335,6 +340,7 @@ fn thoughts(skin: &str) -> [&'static str; 4] {
         "boy" => ["Could I jump that window?", "One more level...", "Homework can wait.", "Am I the main character?"],
         "girl" => ["New song idea!", "Which way is Friday?", "Glitter fixes things.", "I deserve a strawberry"],
         "neutral" => ["Great light for a photo", "Pizza is a circle pie", "Did I save that file?", "Rename: final_v2_real"],
+        "spiderkid" => ["Is my web strong enough?", "Eight legs would be handy", "I left webs up there", "Do flies taste of berry?"],
         "pandakid" => ["Do pandas wear kid suits?", "Snack o'clock yet?", "I am half panda today", "Why is bedtime so early?"],
         "bunnykid" => ["Can bubbles be pets?", "My hood has ears. Wow.", "Ice cream for lunch?", "I can almost whistle"],
         "dragon" => ["Where is my treasure?", "Toast, anyone? I can.", "Flying beats stairs.", "Was I ever this small?"],
@@ -360,6 +366,7 @@ fn sea_of(skin: &str) -> &'static str {
         "girl" => "sea_girl",
         "neutral" => "sea_neutral",
         "pandakid" => "sea_pandakid",
+        "spiderkid" => "sea_spiderkid",
         "bunnykid" => "sea_bunnykid",
         "dino" => "sea_dino",
         _ => "sea_custom",
@@ -375,7 +382,27 @@ enum Path {
     Jump,
     Float,
     Fly,
+    Swing,
     Dangle,
+}
+
+/// Where a body is, part way through a swing on a web tied to the top of the screen. It eases
+/// like a pendulum and pulls the web in at the bottom so it clears the floor.
+fn swing_point(area: Rect, size: f64, from: (f64, f64), to: (f64, f64), share: f64) -> (f64, f64) {
+    let (half, hand) = (size / 2.0, size * 0.06);
+    let anchor = ((from.0 + to.0) / 2.0 + half, area.top);
+    let polar = |body: (f64, f64)| {
+        let (x, y) = (body.0 + half - anchor.0, body.1 + hand - anchor.1);
+        (x.hypot(y), y.atan2(x))
+    };
+    let ((near, start), (far, end)) = (polar(from), polar(to));
+    let eased = (1.0 - (share * std::f64::consts::PI).cos()) / 2.0;
+    let length = (near + (far - near) * eased) * (1.0 - 0.2 * (eased * std::f64::consts::PI).sin());
+    let angle = start + (end - start) * eased;
+    (
+        (anchor.0 + length * angle.cos() - half).clamp(area.left, (area.left + area.width - size).max(area.left)),
+        (anchor.1 + length * angle.sin() - hand).clamp(area.top, (area.top + area.height - size).max(area.top)),
+    )
 }
 
 struct Leg {
@@ -401,6 +428,8 @@ pub struct Rope {
     pub to: (f64, f64),
     /// Let out and pulled back in, for hanging from the ceiling.
     pub reel: bool,
+    /// Where a swinging web's end goes, in even steps of time. `from` is where it is tied.
+    pub swing: Vec<(f64, f64)>,
     pub ms: u64,
 }
 
@@ -421,6 +450,7 @@ fn shortcut(skin: &str) -> (Path, &'static str) {
         "bear" => (Path::Rope, "Honey line!"),
         "koala" => (Path::Rope, "Slow vine..."),
         "pandakid" => (Path::Jump, "Cannonball!"),
+        "spiderkid" => (Path::Swing, "Web swing!"),
         "bunnykid" => (Path::Float, "Bubble ride!"),
         "dino" => (Path::Jump, "RAWR-leap!"),
         _ => (Path::Rope, "Hang on!"),
@@ -850,9 +880,9 @@ fn fly(pet: &mut Pet, size: f64, world: &World, style: Style) -> Option<(f64, f6
     if pet.x < world.left || pet.x > right {
         pet.x = pet.x.clamp(world.left, right);
         impact = pet.speed_x.abs();
-        if style.mark == "eucalyptus" {
+        if style.mark == "eucalyptus" || style.mark == "webs" {
             (pet.speed_x, pet.fall_speed, pet.cling) = (0.0, 0.0, CLING_TICKS);
-            pet.start("sit", secs(30), "Hugging the wall");
+            pet.start("sit", secs(30), if style.mark == "webs" { "Stuck it!" } else { "Hugging the wall" });
         } else {
             pet.speed_x = -pet.speed_x * style.bounce.max(0.3);
         }
@@ -1128,7 +1158,7 @@ impl Brain {
     }
 
     pub fn unlocked(&self) -> Vec<&'static str> {
-        [("hat", 2), ("glasses", 3), ("cape", 4), ("crown", 6)]
+        [("web", 1), ("hat", 2), ("glasses", 3), ("cape", 4), ("crown", 6)]
             .into_iter()
             .filter(|(_, needed)| self.level() >= *needed)
             .map(|(item, _)| item)
@@ -1265,10 +1295,14 @@ impl Brain {
         let near = |a: f64, b: f64| (a - b).abs() < 2.0;
         // fx.html has one window, on one screen at a time, so a second buddy on another monitor
         // goes without lines instead of dragging the first one's across.
-        let roped = index == 0 || self.same_screen();
+        let owner = usize::from(self.pet_count() == 2 && self.store.settings.skins[1] == "spiderkid");
+        let roped = index == owner || self.same_screen();
 
         let corner = (near(from.0, left) || near(from.0, right)) && near(from.1, top);
-        let dangle = corner && roped && !tour.dangled && skin != "dragon" && self.roll(3) == 0;
+        let (favourite, cry) = shortcut(&skin);
+        let webs = favourite == Path::Swing;
+        // Someone with webs always hangs from the ceiling once.
+        let dangle = corner && roped && !tour.dangled && skin != "dragon" && (webs || self.roll(3) == 0);
         let to = if dangle {
             tour.dangled = true;
             Some((from.0, top + (floor - top) * 0.55))
@@ -1297,20 +1331,25 @@ impl Brain {
         } else {
             None
         };
-        let (favourite, cry) = shortcut(&skin);
+        let crawls = match edge {
+            // With webs it only crawls up and down the walls, and swings across.
+            Some(side) if webs => side == "right" || side == "left",
+            Some(_) => self.roll(4) != 0,
+            None => false,
+        };
         let path = if dangle {
             Path::Dangle
         } else if skin == "dragon" {
             // A dragon never walks.
             Path::Fly
-        } else if edge.is_some() && self.roll(4) != 0 {
+        } else if crawls {
             Path::Crawl
-        } else if self.roll(3) != 0 {
+        } else if webs || self.roll(3) != 0 {
             favourite
         } else {
             [Path::Rope, Path::Jump, Path::Float][self.roll(3)]
         };
-        let path = if path == Path::Rope && !roped { Path::Jump } else { path };
+        let path = if matches!(path, Path::Rope | Path::Swing) && !roped { Path::Jump } else { path };
         let flying = style(&skin).flying;
         // Act, what is said, and points covered in a tick.
         let (act, say, pace) = match path {
@@ -1320,6 +1359,7 @@ impl Brain {
             Path::Jump => (flying.0, flying.1, 16.0),
             Path::Float => ("balloon", "Floating...", 7.0),
             Path::Fly => ("fly", "Catch me!", 14.0),
+            Path::Swing => ("zip", "Web swing!", 14.0),
             Path::Dangle => ("wave", "Look, upside down!", 0.0),
         };
         let distance = (to.0 - from.0).hypot(to.1 - from.1);
@@ -1360,13 +1400,26 @@ impl Brain {
                 from: (from.0 + hand.0, from.1 + hand.1),
                 to: (to.0 + hand.0, to.1 + hand.1),
                 reel: false,
-                ms: ms + ms / 5 + 300,
+                swing: Vec::new(),
+                ms: ms + 300,
+            }),
+            Path::Swing => self.ropes.push(Rope {
+                kind: sea_of(&skin),
+                from: ((from.0 + to.0) / 2.0 + hand.0, top),
+                to: (to.0 + hand.0, to.1 + hand.1),
+                reel: false,
+                swing: (0..=12)
+                    .map(|step| swing_point(area, size, from, to, f64::from(step) / 12.0))
+                    .map(|body| (body.0 + hand.0, body.1 + hand.1))
+                    .collect(),
+                ms,
             }),
             Path::Dangle => self.ropes.push(Rope {
                 kind: sea_of(&skin),
                 from: (from.0 + hand.0, top),
                 to: (to.0 + hand.0, to.1 + hand.1),
                 reel: true,
+                swing: Vec::new(),
                 ms,
             }),
             _ => {}
@@ -1406,6 +1459,7 @@ impl Brain {
                     along(leg.from.1, leg.to.1) + (middle.1 - (leg.from.1 + leg.to.1) / 2.0) * bulge,
                 )
             }
+            Path::Swing => swing_point(area, size, leg.from, leg.to, share),
             _ => (along(leg.from.0, leg.to.0), along(leg.from.1, leg.to.1)),
         };
         let arrived = leg.done >= leg.ticks + secs(1) / 3;
@@ -2834,7 +2888,8 @@ mod tests {
             brain.tick(&both);
             (brain.pets[0].x, brain.pets[1].x) = (300.0, 2400.0);
             brain.trick("tour", &both);
-            while brain.pets.iter().any(|pet| pet.tour.is_some()) {
+            // Once its round is over the first one is free to walk across and join the other.
+            while brain.pets[0].tour.is_some() {
                 brain.tick(&both);
                 for rope in brain.ropes.drain(..) {
                     assert!(rope.from.0 <= 1500.0 && rope.to.0 <= 1500.0, "a rope on the other monitor");
@@ -2844,6 +2899,31 @@ mod tests {
             }
         }
         assert!(ropes > 0);
+    }
+
+    #[test]
+    fn a_web_slinger_swings_on_a_web_and_stays_on_the_screen() {
+        let world = world(vec![]);
+        for seed in 0..10 {
+            let mut brain = brain();
+            brain.random = seed * 7919 + 1;
+            brain.store.settings.skins[0] = "spiderkid".into();
+            brain.trick("tour", &world);
+            let (mut swings, mut hangs) = (0, 0);
+            while brain.pets[0].tour.is_some() {
+                brain.tick(&world);
+                let pet = &brain.pets[0];
+                assert!((0.0..=world.right - SIZE).contains(&pet.x));
+                assert!((world.top..=world.floor - SIZE).contains(&pet.y), "at {}", pet.y);
+                assert!(!pet.leaping && pet.act != "balloon", "it only uses webs and walls");
+                // The second buddy tours too, with ropes of its own.
+                for rope in brain.ropes.drain(..).filter(|rope| rope.kind == "sea_spiderkid") {
+                    swings += usize::from(!rope.swing.is_empty());
+                    hangs += usize::from(rope.reel);
+                }
+            }
+            assert!(swings > 0 && hangs == 1, "seed {seed}: {swings} swings, {hangs} hangs");
+        }
     }
 
     #[test]

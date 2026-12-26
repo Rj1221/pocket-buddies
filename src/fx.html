@@ -38,6 +38,7 @@
   @keyframes snowfall { from { transform: translateY(-120px); } to { transform: translateY(180px); } }
   .rope { position: fixed; height: 7px; margin-top: -3px; border-radius: 4px; transform-origin: 0 50%; box-shadow: 0 1px 4px #0007; }
   .rope span { position: absolute; top: -10px; margin-left: -11px; font-size: 20px; }
+  .rope.web { height: 2px; margin-top: -1px; background: #fff; box-shadow: 0 0 0 1px #4a358a66, 0 1px 4px #0006; }
   .rope.reel { animation: reel cubic-bezier(.61, 1, .88, 1) 2 alternate both; }
   @keyframes reel { from { width: 0; } }
   .burst { transform-box: fill-box; transform-origin: center; animation: burst 1.3s steps(12) 3 backwards; }
@@ -88,7 +89,16 @@
   };
 
   // One shape per character, so no two messes look alike.
+  const cobweb = (x, y, from, sweep, far, spokes = 7) => {
+    const angles = Array.from({ length: spokes }, (_, i) => from + sweep * i / (spokes - 1));
+    return angles.map((a) => glass(`M${x} ${y} L${at(x, y, a, far)}`, '#fff', 2)).join('')
+      + [0.3, 0.55, 0.8].map((share) => glass(angles.map((a, i) => (i ? `Q${at(x, y, a - sweep / (spokes - 1) / 2, far * share * 0.82)} ` : 'M') + at(x, y, a, far * share)).join(' '), '#fff', 2)).join('');
+  };
+
   const MARKS = {
+    // A cobweb in every corner.
+    webs: (w, h) => [[0, 0, 0], [w, 0, Math.PI / 2], [w, h, Math.PI], [0, h, Math.PI * 1.5]]
+      .map(([x, y, from]) => cobweb(x, y, from, Math.PI / 2, Math.min(w, h) * 0.34)).join(''),
     // A bamboo grove shoots up from the bottom.
     bamboo: (w, h) => some(14, (i) => {
       const x = w * (i + 0.5) / 14 + between(-25, 25);
@@ -317,6 +327,12 @@
       + `<path d="M${x - 84} ${y + 30} L${x - 150} ${y - 120} L${x - 30} ${y - 6} Z M${x - 40} ${y - 4} L${x} ${y - 180} L${x + 40} ${y - 4} Z M${x + 30} ${y - 6} L${x + 150} ${y - 120} L${x + 84} ${y + 30} Z"/></g>`
       + burst(x, y + 40, 12, (a) => glass(ray(x + Math.cos(a) * 110, y + 40 + Math.sin(a) * 100, a, between(90, 190)), '#c6ee7a'))
       + word('STOMP!!', x, y + 200, '#8fcf4a', 70),
+    crack_spiderkid: (x, y) => burst(x, y, 7, (a) => {
+      const far = between(330, 520);
+      return glass(`M${x} ${y} Q${at(x, y, a + 0.14, far * 0.55)} ${at(x, y, a, far)}`, '#fff', 4)
+        + `<circle cx="${x + Math.cos(a) * far}" cy="${y + Math.sin(a) * far}" r="${between(9, 18)}" fill="#fff" stroke="#4a358a" stroke-width="2"/>`;
+    }) + burst(x, y, 16, (a) => blob(x + Math.cos(a) * between(34, 70), y + Math.sin(a) * between(34, 70), between(14, 30), '#fff'))
+      + blob(x, y, 58, '#fff') + word('SPLOOSH!', x, y + 18, '#b6f24a', 60),
     crack_custom: (x, y) => burst(x, y, 9, (a) => glass(ray(x, y, a, between(100, 240), 0.45))),
   };
 
@@ -346,6 +362,7 @@
     sea_boy: ['#6fd0ff', '#1668b8', '🐠'], sea_girl: ['#ffb3d9', '#d9508f', '🌸'],
     sea_neutral: ['#ff7a5c', '#b8321d', '🍕'], sea_pandakid: ['#cde88a', '#6f9a2e', '🍡'],
     sea_bunnykid: ['#e8f6ff', '#9fd0f0', '🫧'], sea_dino: ['#9fcf4a', '#3f6b1a', '🥚'],
+    sea_spiderkid: ['#efeaff', '#8a72cc', '🕸️'],
     sea_custom: ['#6fd0ff', '#1668b8', '🐚'],
   };
   function sea(kind, floor) {
@@ -363,12 +380,23 @@
     const [top, deep, bead] = SEAS[kind] || SEAS.sea_custom;
     const length = Math.hypot(x2 - x1, y2 - y1);
     const line = document.createElement('div');
-    line.className = reel ? 'rope reel' : 'rope';
+    const web = kind === 'sea_spiderkid';
+    line.className = `rope${reel ? ' reel' : ''}${web ? ' web' : ''}`;
     line.style.cssText = `left:${x1}px;top:${y1}px;width:${length}px;rotate:${Math.atan2(y2 - y1, x2 - x1)}rad;`
       + `background:repeating-linear-gradient(90deg,${top} 0 14px,${deep} 14px 22px);animation-duration:${ms / 2}ms`;
-    if (!reel) line.innerHTML = some(Math.floor(length / 120), (i) => `<span style="left:${(i + 1) * 120}px">${bead}</span>`);
+    if (!reel && !web) line.innerHTML = some(Math.floor(length / 120), (i) => `<span style="left:${(i + 1) * 120}px">${bead}</span>`);
     ropes.appendChild(line);
     setTimeout(() => line.remove(), ms);
+  }
+
+  // A web tied at one point, its other end following the buddy through the points it will pass.
+  function swing(kind, x, y, points, ms) {
+    const line = document.createElement('div');
+    line.className = 'rope web';
+    line.style.cssText = `left:${x}px;top:${y}px`;
+    ropes.appendChild(line);
+    line.animate(points.map(([px, py]) => ({ rotate: `${Math.atan2(py - y, px - x)}rad`, width: `${Math.hypot(px - x, py - y)}px` })), { duration: ms, fill: 'forwards' });
+    setTimeout(() => line.remove(), ms + 300);
   }
 
   // The width and height are passed in: the window may still be resizing to another monitor.

@@ -43,8 +43,8 @@ together, swing, sing, squabble and hug it out, and they cheer you on while you 
 - **Ride together:** one starts pedalling, the other runs over and hops on
 - **Help:** water and break reminders, meeting reminders, focus timer, to-do list, daily missions
 - **Grow:** feed them, earn XP, unlock a hat, glasses, a cape and a crown
-- **Yours:** sixteen original characters (panda, cats, bunny, shiba, red panda, fox, bear, koala,
-  dragon, dinosaur and more), your own pictures as characters, size, speed, rules of your own
+- **Yours:** seventeen original characters (panda, cats, bunny, shiba, red panda, fox, bear, koala,
+  dragon, dinosaur, a web-swinging spider-hoodie kid and more), your own pictures as characters, size, speed, rules of your own
 
 ## Install
 
