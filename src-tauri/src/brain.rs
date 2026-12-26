@@ -2392,6 +2392,24 @@ mod tests {
     }
 
     #[test]
+    fn a_hard_throw_crosses_to_the_next_monitor() {
+        let mut brain = brain();
+        brain.store.settings.two_pets = false;
+        let mut both = world(vec![]);
+        both.screens = vec![
+            Rect { left: 0.0, top: 30.0, width: 1500.0, height: 870.0 },
+            Rect { left: 1500.0, top: 30.0, width: 1920.0, height: 970.0 },
+        ];
+        brain.grab(0, true);
+        (brain.pets[0].x, brain.pets[0].y) = (1100.0, 400.0);
+        brain.grab(0, false);
+        brain.fling(0, 40.0, -20.0);
+        until(&mut brain, &both, |b| !b.pets[0].flung);
+        assert!(brain.pets[0].x > 1500.0, "x={}", brain.pets[0].x);
+        assert_eq!(brain.pets[0].y, 1000.0 - SIZE);
+    }
+
+    #[test]
     fn the_second_buddy_runs_over_and_rides_along() {
         let mut brain = brain();
         let world = world(vec![]);
