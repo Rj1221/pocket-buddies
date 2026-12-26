@@ -32,6 +32,15 @@
   .buddies { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .preview { width: 190px; height: 190px; border: 0; display: block; margin: 0 auto; pointer-events: none; color-scheme: normal; }
   small { opacity: .65; }
+  .board { display: grid; grid-template-columns: repeat(3, 58px); gap: 6px; margin-bottom: 8px; }
+  .board button { height: 58px; font-size: 26px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
+  .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
+  .items button { font: inherit; font-size: 11px; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  .items button b { display: block; font-size: 30px; }
+  .items button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .items button:disabled { opacity: .45; cursor: default; }
+  .items button.rare { background: #3b82f61f; }
+  .items button.legendary { background: #f5b30133; }
   #welcome { position: fixed; inset: 0; background: Canvas; z-index: 5; overflow-y: auto; padding: 24px 32px; display: none; }
   #welcome.on { display: block; }
 </style>
@@ -41,6 +50,7 @@
   <button data-tab="home" class="on">Home</button>
   <button data-tab="buddies">Buddies</button>
   <button data-tab="play">Play</button>
+  <button data-tab="album">Album</button>
   <button data-tab="work">Productivity</button>
   <button data-tab="rules">Rules</button>
   <button data-tab="settings">Settings</button>
@@ -52,14 +62,17 @@
     <h2 id="hello">Hello!</h2>
     <div class="card">
       <div class="row"><b id="level" class="grow"></b><span id="timer"></span></div>
+      <div class="row"><span id="growth" class="grow"></span><button class="act" id="stage-move" data-action="stage"></button></div>
       <div>XP to next level</div><div class="bar"><i id="xp-bar"></i></div>
       <div style="margin-top:8px">Tummy</div><div class="bar"><i id="food-bar"></i></div>
       <div style="margin-top:10px">
         <button class="act" data-action="feed">🍙 Feed</button>
         <button class="act" data-action="water">💧 I drank water</button>
+        <button class="act" id="calm" data-action="calm">🧘 Focus mode</button>
         <button class="act" data-action="pomodoro">⏱️ Start / stop focus timer</button>
       </div>
     </div>
+    <div class="card" id="quiet" hidden>🤫 You hid them a few times, so they are keeping to themselves today. <button class="act" data-action="wake">Wake them up</button></div>
     <h3>Today's missions <small>(+30 XP each)</small></h3>
     <div id="missions"></div>
     <small>Right-click a buddy to open this window again. Ctrl+Alt+P hides them for meetings.</small>
@@ -75,7 +88,7 @@
       <label>Two buddies <input type="checkbox" id="two_pets"></label>
       <label>Size <input type="range" id="size" min="96" max="256" step="8"></label>
       <label>Speed <input type="range" id="speed" min="0.25" max="3" step="0.25"></label>
-      <label>Dragon flying height <input type="range" id="flight_height" min="0.3" max="6" step="0.1"></label>
+      <label>Flying height <input type="range" id="flight_height" min="0.3" max="6" step="0.1"></label>
     </div>
     <h3>Outfits <small>(level up to unlock)</small></h3>
     <div class="card" id="wear"></div>
@@ -90,11 +103,29 @@
     <h2>Play</h2>
     <h3>Signature move: whose turn?</h3>
     <div id="moves"></div>
+    <button class="act main" data-action="party">🪩 DJ party</button>
     <button class="act main" data-action="play_all">▶ Play everything, one by one</button>
     <button class="act" data-action="surprise">🎲 Surprise me</button>
     <p><small>Each character has its own story: a dragon breathes fire and gives chase, a boy grabs a toy spear, a fox floats its friend...</small></p>
+    <h3>Favourites <small>(each character has its own)</small></h3>
+    <button class="act" data-action="snack">🍽️ Snack time</button>
+    <button class="act" data-action="hobby">🎯 Favourite thing</button>
+    <button class="act" data-action="think">💭 Deep thought</button>
+    <h3>Celebrate</h3>
+    <button class="act" data-action="fireworks">🎆 Fireworks</button>
+    <button class="act" data-action="snow">❄️ Snow</button>
+    <button class="act" data-action="birthday">🎂 Birthday</button>
+    <h3>Tic-tac-toe <small>(you are ❌, win for +5 XP)</small></h3>
+    <div class="board" id="board"></div>
+    <div><span id="ttt-status"></span> <button class="act" id="ttt-new">New game</button></div>
     <h3>Together</h3><div id="duos"></div>
     <h3>Tricks</h3><div id="tricks"></div>
+  </section>
+
+  <section id="album">
+    <h2>Album <small id="album-count"></small></h2>
+    <p><small>A gift parachutes in up to twice a day. Click the buddy holding it. Click an item here to wear it.</small></p>
+    <div class="items" id="items"></div>
   </section>
 
   <section id="work">
@@ -130,11 +161,12 @@
     <h2>Settings</h2>
     <div class="card">
       <label>Your name <input type="text" id="user_name" maxlength="24"></label>
+      <div class="field">Your birthday <span>day <input type="number" id="birth-day" min="1" max="31"> month <input type="number" id="birth-month" min="1" max="12"></span></div>
       <div class="field">What do you do? <div class="chips" id="role"></div></div>
       <label>Buddies entertain themselves <input type="checkbox" id="entertain"></label>
       <div class="field">How often <div class="chips" id="pace"></div></div>
       <label>Sound <input type="checkbox" id="sound"></label>
-      <label>Screen ripple on a big fall <input type="checkbox" id="refresh_effect"></label>
+      <label>Screen effects (ripple, cracks, mischief, festivals) <input type="checkbox" id="refresh_effect"></label>
       <label>Fall height that counts as big <input type="range" id="big_drop" min="150" max="700" step="50"></label>
     </div>
     <small>Pocket Buddies reads app window names and positions, how long you have been idle, and the battery level. Nothing leaves your computer.</small>
@@ -160,8 +192,8 @@
   const $ = (id) => document.getElementById(id);
   const NUMBERS = ['size', 'speed', 'flight_height', 'big_drop', 'water_minutes', 'break_minutes'];
   const CHECKS = ['two_pets', 'entertain', 'sound', 'refresh_effect'];
-  const WEAR = { hat: 2, glasses: 3, cape: 4, crown: 6 };
-  const LABELS = { boy: 'Boy', girl: 'Girl', neutral: 'Neutral', cat: 'Cat', panda: 'Panda', calico: 'Calico cat', redpanda: 'Red panda', pandakid: 'Panda hoodie kid', bunnykid: 'Bunny hoodie kid', calm: 'Calm', normal: 'Normal', party: 'Party', special: '✨ Signature move', zap: '⚡ Charger in', drained: '🔌 Charger out' };
+  const WEAR = { web: 1, hat: 2, glasses: 3, cape: 4, crown: 6 };
+  const LABELS = { boy: 'Boy', girl: 'Girl', neutral: 'Neutral', cat: 'Cat', panda: 'Panda', calico: 'Calico cat', redpanda: 'Red panda', pandakid: 'Panda hoodie kid', spiderkid: 'Spider hoodie kid', web: 'Web mask', bunnykid: 'Bunny hoodie kid', dino: 'Dinosaur', calm: 'Calm', normal: 'Normal', party: 'Party', special: '✨ Signature move', zap: '⚡ Charger in', drained: '🔌 Charger out', plane: '✈️ Plane', boat: '🚢 Ship', tour: '🧗 Adventure' };
   let state;
   let settings;
   let todos = [];
@@ -228,11 +260,12 @@
   // One button per buddy, named after its character, so you can choose whose story to watch.
   function drawMoves() {
     const count = settings.two_pets ? 2 : 1;
-    $('moves').replaceChildren(...['special', 'special2'].slice(0, count).map((name, index) => {
-      const button = element('button', `✨ ${pretty(settings.skins[index])}'s move (${settings.names[index]})`, () => invoke('action', { name }));
+    const moves = [['special', '✨', 'move'], ['mischief', '😈', 'mischief']];
+    $('moves').replaceChildren(...moves.flatMap(([action, icon, label]) => [action, `${action}2`].slice(0, count).map((name, index) => {
+      const button = element('button', `${icon} ${pretty(settings.skins[index])}'s ${label} (${settings.names[index]})`, () => invoke('action', { name }));
       button.className = 'act main';
       return button;
-    }));
+    })));
   }
 
   function drawPreviews() {
@@ -243,7 +276,32 @@
     }
   }
 
+  function drawAlbum() {
+    const found = state.store.album;
+    $('album-count').textContent = `${Object.keys(found).length} of ${state.items.length}`;
+    $('items').replaceChildren(...state.items.map(([picture, name, rarity]) => {
+      const have = found[picture];
+      const card = element('button', '', async () => {
+        await invoke('wear_item', { picture: state.store.topper === picture ? '' : picture });
+        load();
+      });
+      card.className = ['', 'rare', 'legendary'][rarity];
+      card.disabled = !have;
+      card.classList.toggle('on', state.store.topper === picture);
+      card.append(element('b', have ? picture : '❓'), have ? `${name}${have > 1 ? ` ×${have}` : ''}` : ['Common', 'Rare', 'Legendary'][rarity]);
+      return card;
+    }));
+  }
+
   function drawStatus() {
+    $('quiet').hidden = !state.quiet;
+    drawAlbum();
+    $('calm').classList.toggle('main', !!state.calm);
+    $('calm').textContent = state.calm ? '🧘 Focus mode is ON' : '🧘 Focus mode';
+    const days = state.store.days;
+    const next = { baby: `grown up on day 3`, grown: `legend on day 14`, legend: 'as big as it gets' }[state.stage];
+    $('growth').textContent = `Day ${days} together · ${pretty(state.stage)} (${next})`;
+    $('stage-move').textContent = { baby: '🍼 Tantrum', grown: '💪 Power pose', legend: '🌟 Super move' }[state.stage];
     $('hello').textContent = settings.user_name ? `Hello, ${settings.user_name}!` : 'Hello!';
     $('level').textContent = `Level ${state.level} · ${state.store.xp} XP`;
     $('timer').textContent = state.pomodoro ? `${state.pomodoro.focusing ? 'Focus' : 'Break'}: ${state.pomodoro.minutes} min left` : '';
@@ -288,13 +346,14 @@
     for (const id of NUMBERS) $(id).value = settings[id];
     for (const id of CHECKS) $(id).checked = settings[id];
     $('user_name').value = settings.user_name;
+    [$('birth-month').value, $('birth-day').value] = settings.birthday ? settings.birthday.split('-').map(Number) : ['', ''];
     $('w-name').value = settings.user_name;
     const buttons = (id, names) => $(id).replaceChildren(...names.map((name) => {
       const button = element('button', pretty(name), () => invoke('action', { name }));
       button.className = 'act';
       return button;
     }));
-    buttons('duos', [...state.duos, 'dance', 'sing', 'bike', 'car', 'swing']);
+    buttons('duos', ['battle', 'tour', ...state.duos, 'dance', 'sing', 'bike', 'car', 'swing', 'plane', 'boat']);
     buttons('tricks', [...state.acts.filter((act) => !['walk', 'dance', 'sing', 'special'].includes(act)), 'climb']);
     drawMoves();
     $('welcome').classList.toggle('on', !settings.onboarded);
@@ -325,6 +384,12 @@
   for (const id of CHECKS) $(id).onchange = () => { settings[id] = $(id).checked; saveSettings(); };
   $('pace').onchange = () => { settings.pace = $('pace').value; saveSettings(); };
   $('user_name').onchange = () => { settings.user_name = $('user_name').value.trim(); saveSettings(); drawStatus(); };
+  const saveBirthday = () => {
+    const [month, day] = ['birth-month', 'birth-day'].map((id) => $(id).value);
+    settings.birthday = month && day ? `${month.padStart(2, '0')}-${day.padStart(2, '0')}` : '';
+    saveSettings();
+  };
+  $('birth-month').onchange = $('birth-day').onchange = saveBirthday;
   $('role').onchange = async () => { settings.role = $('role').value; await saveSettings(); load(); };
   for (const index of [0, 1]) {
     $(`skin-${index}`).onchange = () => { settings.skins[index] = $(`skin-${index}`).value; saveSettings(); drawPreviews(); };
@@ -339,6 +404,28 @@
     await saveSettings();
     load();
   };
+  // The rules and the buddy's moves live in the app; this only draws the board.
+  let board = Array(9).fill(0);
+  let result = 0;
+  let thinking = false;
+  function drawBoard() {
+    $('board').replaceChildren(...board.map((cell, index) => element('button', ['', '❌', '⭕'][cell], async () => {
+      if (thinking || result || board[index]) return;
+      thinking = true;
+      board[index] = 1;
+      drawBoard();
+      try {
+        ({ board, result } = await invoke('tic_tac_toe', { board }));
+      } finally {
+        thinking = false;
+      }
+      drawBoard();
+    })));
+    $('ttt-status').textContent = ['Your turn.', 'You win! 🎉', 'Your buddy wins!', 'A draw.'][result];
+  }
+  $('ttt-new').onclick = () => { board = Array(9).fill(0); result = 0; drawBoard(); };
+  drawBoard();
+
   $('todo-add').onclick = () => {
     const text = $('todo-text').value.trim();
     if (!text) return;

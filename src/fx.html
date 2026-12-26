@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <style>
+  #flash { position: fixed; inset: 0; }
   html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
   .flash { position: fixed; inset: 0; background: #fff; animation: fade .7s ease-out forwards; }
   .ring { position: fixed; width: 80px; height: 80px; margin: -40px 0 0 -40px; border: 6px solid #9fd8ff; border-radius: 50%; animation: grow .7s ease-out forwards; }
@@ -8,6 +9,40 @@
   svg.bolts { position: fixed; inset: 0; width: 100%; height: 100%; animation: strike .75s ease-out forwards; }
   .dim { position: fixed; inset: 0; background: radial-gradient(circle, transparent 35%, #000a 100%); animation: strike .75s ease-out forwards; }
   .plug { position: fixed; font-size: 56px; transform: translate(-50%, -50%); animation: unplug .75s ease-in forwards; }
+  /* Marks sit still and fade at the end, so they cost next to nothing to show. */
+  #marks > svg { position: fixed; inset: 0; width: 100%; height: 100%; animation: linger 4s steps(20) forwards; }
+  @keyframes linger { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+  #marks > svg.hit { animation: jolt .35s steps(5), linger 4s steps(20) forwards; }
+  @keyframes jolt { 0% { transform: translate(14px, -9px); } 33% { transform: translate(-12px, 7px); } 66% { transform: translate(6px, -4px); } 100% { transform: none; } }
+  /* Party lights sweep slowly and never flash. Animations are stepped to keep the cost down. */
+  #party { position: fixed; inset: 0; overflow: hidden; }
+  #party .shade { position: absolute; inset: 0; background: linear-gradient(#14043a66, #14043a22 60%, #14043a55); }
+  #party .beam { position: absolute; top: -40px; width: 26vw; height: 120vh; margin-left: -13vw; transform-origin: 50% 0; clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%); opacity: .3; animation: sweep 4s steps(40) infinite alternate; }
+  @keyframes sweep { from { transform: rotate(-32deg); } to { transform: rotate(32deg); } }
+  #party .ball { position: absolute; top: 4px; left: 50%; font-size: 120px; transform: translateX(-50%); animation: sway 3s steps(18) infinite alternate; }
+  @keyframes sway { from { rotate: -8deg; } to { rotate: 8deg; } }
+  #party .dot { position: absolute; width: 14px; height: 14px; border-radius: 50%; animation: drift 6s steps(48) infinite alternate; }
+  @keyframes drift { from { transform: translate(-60px, -20px); opacity: .9; } to { transform: translate(60px, 30px); opacity: .35; } }
+  #party .tile { position: absolute; bottom: 0; height: 26px; animation: hue 6s steps(5) infinite; }
+  @keyframes hue { to { filter: hue-rotate(360deg); } }
+  #party .bar { position: absolute; bottom: 26px; border-radius: 6px 6px 0 0; transform-origin: bottom; opacity: .75; animation: bounce 1s steps(8) infinite alternate; }
+  @keyframes bounce { from { transform: scaleY(.18); } to { transform: scaleY(1); } }
+  #party .note { position: absolute; bottom: 0; font-size: 44px; animation: rise 5s steps(50) infinite; }
+  @keyframes rise { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-70vh) rotate(30deg); opacity: 0; } }
+  .tide { position: absolute; left: 0; width: 200%; animation: roll 4s steps(32) infinite; }
+  .tide.back { animation-duration: 7s; animation-direction: reverse; opacity: .55; }
+  @keyframes roll { from { transform: translateX(-50%); } to { transform: translateX(0); } }
+  .float { position: absolute; font-size: 38px; animation: bobble 1.6s steps(8) infinite alternate; }
+  @keyframes bobble { from { transform: translateY(-7px) rotate(-10deg); } to { transform: translateY(9px) rotate(10deg); } }
+  .snow { animation: snowfall 4s linear forwards; }
+  @keyframes snowfall { from { transform: translateY(-120px); } to { transform: translateY(180px); } }
+  .rope { position: fixed; height: 7px; margin-top: -3px; border-radius: 4px; transform-origin: 0 50%; box-shadow: 0 1px 4px #0007; }
+  .rope span { position: absolute; top: -10px; margin-left: -11px; font-size: 20px; }
+  .rope.web { height: 2px; margin-top: -1px; background: #fff; box-shadow: 0 0 0 1px #4a358a66, 0 1px 4px #0006; }
+  .rope.reel { animation: reel cubic-bezier(.61, 1, .88, 1) 2 alternate both; }
+  @keyframes reel { from { width: 0; } }
+  .burst { transform-box: fill-box; transform-origin: center; animation: burst 1.3s steps(12) 3 backwards; }
+  @keyframes burst { from { transform: scale(.1); opacity: 1; } to { transform: scale(1.1); opacity: 0; } }
   @keyframes strike { 0% { opacity: 0; } 12% { opacity: 1; } 60% { opacity: .85; } 100% { opacity: 0; } }
   @keyframes unplug { to { transform: translate(-50%, 90%) rotate(25deg); opacity: 0; } }
   @keyframes fade { from { opacity: .28; } to { opacity: 0; } }
@@ -15,7 +50,364 @@
   @keyframes turn { from { transform: translate(-50%, -50%) rotate(0); opacity: .9; } to { transform: translate(-50%, -50%) rotate(360deg); opacity: 0; } }
 </style>
 <body>
+<div id="flash"></div>
+<div id="party"></div>
+<div id="marks"></div>
+<div id="ropes"></div>
 <script>
+  const flash = document.getElementById('flash');
+  const marks = document.getElementById('marks');
+  const lights = document.getElementById('party');
+  const clear = () => { flash.innerHTML = ''; marks.innerHTML = ''; lights.innerHTML = ''; ropes.innerHTML = ''; };
+  const some = (count, draw) => Array.from({ length: count }, (_, i) => draw(i)).join('');
+  const between = (low, high) => low + Math.random() * (high - low);
+  const emoji = (char, x, y, size, turn = 0) =>
+    `<text x="${x}" y="${y}" font-size="${size}" text-anchor="middle" transform="rotate(${turn} ${x} ${y})">${char}</text>`;
+  const blob = (x, y, r, fill, opacity = 0.9) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" opacity="${opacity}"/>`;
+
+  // Scattered all over the screen.
+  const rain = (chars, count) => (w, h) => some(count, (i) =>
+    emoji(chars[i % chars.length], between(0, w), between(60, h - 40), between(30, 64), between(-40, 40)));
+  // A blob that hits the screen and drips, with its food stuck in the middle.
+  const splat = (colour, char) => (w, h) => {
+    const x = between(w * 0.25, w * 0.75);
+    const y = between(h * 0.2, h * 0.5);
+    return some(14, () => blob(x + between(-110, 110), y + between(-70, 70), between(20, 60), colour))
+      + some(7, (i) => `<rect x="${x - 100 + i * 32}" y="${y}" width="${between(10, 22)}" height="${between(90, 240)}" rx="9" fill="${colour}" opacity=".9"/>`)
+      + emoji(char, x, y + 30, 110, between(-25, 25));
+  };
+  // Footprints walking from one side to the other.
+  const paws = (colour) => (w, h) => {
+    const from = between(h * 0.3, h * 0.8);
+    const to = between(h * 0.2, h * 0.8);
+    return some(16, (i) => {
+      const x = w * (i + 0.5) / 16;
+      const y = from + (to - from) * i / 16 + (i % 2 ? 26 : -26);
+      return `<g transform="translate(${x} ${y}) rotate(${90 + between(-12, 12)})" fill="${colour}" opacity=".85">`
+        + '<ellipse cy="8" rx="15" ry="13"/><circle cx="-16" cy="-9" r="6"/><circle cx="-6" cy="-17" r="6.5"/><circle cx="6" cy="-17" r="6.5"/><circle cx="16" cy="-9" r="6"/></g>';
+    });
+  };
+
+  // One shape per character, so no two messes look alike.
+  const cobweb = (x, y, from, sweep, far, spokes = 7) => {
+    const angles = Array.from({ length: spokes }, (_, i) => from + sweep * i / (spokes - 1));
+    return angles.map((a) => glass(`M${x} ${y} L${at(x, y, a, far)}`, '#fff', 2)).join('')
+      + [0.3, 0.55, 0.8].map((share) => glass(angles.map((a, i) => (i ? `Q${at(x, y, a - sweep / (spokes - 1) / 2, far * share * 0.82)} ` : 'M') + at(x, y, a, far * share)).join(' '), '#fff', 2)).join('');
+  };
+
+  const MARKS = {
+    // A cobweb in every corner.
+    webs: (w, h) => [[0, 0, 0], [w, 0, Math.PI / 2], [w, h, Math.PI], [0, h, Math.PI * 1.5]]
+      .map(([x, y, from]) => cobweb(x, y, from, Math.PI / 2, Math.min(w, h) * 0.34)).join(''),
+    // A bamboo grove shoots up from the bottom.
+    bamboo: (w, h) => some(14, (i) => {
+      const x = w * (i + 0.5) / 14 + between(-25, 25);
+      const tall = between(h * 0.2, h * 0.6);
+      return `<rect x="${x - 11}" y="${h - tall}" width="22" height="${tall}" rx="6" fill="#86d35f" stroke="#2f6b2a" stroke-width="3"/>`
+        + some(Math.floor(tall / 80), (j) => `<path d="M${x - 14} ${h - (j + 1) * 80} h28" stroke="#2f6b2a" stroke-width="5" stroke-linecap="round"/>`)
+        + `<path d="M${x + 10} ${h - tall + 20} q34 -26 58 -12 q-22 26 -58 12 M${x - 10} ${h - tall + 60} q-34 -26 -58 -12 q22 26 58 12" fill="#5cb85c" stroke="#2f6b2a" stroke-width="2"/>`;
+    }),
+    // Honey runs down from the whole top edge.
+    honey: (w) => `<rect width="${w}" height="34" fill="#f5a623"/>`
+      + some(26, (i) => {
+        const x = w * i / 26 + between(0, 30);
+        const long = between(30, 260);
+        return `<rect x="${x}" y="10" width="22" height="${long}" rx="11" fill="#f5a623"/>` + blob(x + 11, long + 10, 15, '#f5a623', 1);
+      }) + emoji('🍯', w / 2, 150, 110),
+    // Big shiny bubbles.
+    gum: (w, h) => some(8, () => {
+      const x = between(120, w - 120);
+      const y = between(140, h - 140);
+      const r = between(40, 110);
+      return blob(x, y, r, '#ff9fc4', 0.55) + blob(x - r * 0.35, y - r * 0.35, r * 0.18, '#fff', 0.9);
+    }),
+    // A burnt line, as if the dragon swept its fire across.
+    scorch: (w, h) => {
+      const from = between(h * 0.25, h * 0.75);
+      const to = between(h * 0.25, h * 0.75);
+      return some(14, (i) => {
+        const x = w * (i + 0.5) / 14;
+        const y = from + (to - from) * i / 14 + between(-20, 20);
+        return blob(x, y, 62, '#1a1410', 0.45) + blob(x, y, 34, '#000', 0.55) + emoji('🔥', x, y - 10, between(34, 68));
+      });
+    },
+    paws: paws('#3b2f4a'),
+    mud: paws('#7a4a22'),
+    // A heap of coins. Drawn by hand because the coin emoji is silver on macOS.
+    coins: (w, h) => some(70, () => {
+      const up = Math.random() ** 1.6;
+      const x = w / 2 + between(-1, 1) * w * 0.3 * (1 - up);
+      const y = h - 30 - up * 260;
+      return `<circle cx="${x}" cy="${y}" r="22" fill="#ffd23f" stroke="#b98300" stroke-width="3"/>`
+        + `<circle cx="${x}" cy="${y}" r="12" fill="none" stroke="#b98300" stroke-width="2"/>`;
+    }),
+    // A carrot patch along the bottom.
+    carrots: (w, h) => `<rect y="${h - 46}" width="${w}" height="46" fill="#8a5a32"/>`
+      + some(22, (i) => emoji('🥕', w * (i + 0.5) / 22, h - 36, between(54, 92), between(-60, -30))),
+    // A whirl of leaves.
+    leaves: (w, h) => some(70, (i) => {
+      const angle = i * 0.42;
+      const far = 30 + i * 5;
+      return emoji(i % 2 ? '🍁' : '🍂', w / 2 + Math.cos(angle) * far, h / 2 + Math.sin(angle) * far * 0.7, 24 + i * 0.4, i * 24);
+    }),
+    // A rainbow of sweets.
+    candy: (w, h) => some(3, (band) => some(20, (i) => {
+      const angle = Math.PI * (i + 0.5) / 20;
+      const far = Math.min(w * 0.42, h * 0.7) - band * 56;
+      return emoji(['🍭', '🍬', '🧁'][band], w / 2 - Math.cos(angle) * far, h * 0.85 - Math.sin(angle) * far, 44);
+    })),
+    // Branches creeping in from both sides, for a koala's nap.
+    eucalyptus: (w, h) => some(36, (i) => {
+      const left = i % 2 === 0;
+      const reach = between(10, 170);
+      return emoji('🌿', left ? reach : w - reach, h * i / 36 + 40, between(48, 90), (left ? 70 : -70) + between(-20, 20));
+    }) + some(5, (i) => emoji('💤', w * 0.3 + i * w * 0.1, h * 0.35 - i * 26, 36 + i * 14)),
+    sparkle: rain(['✨', '🌟', '💖'], 60),
+    confetti: rain(['🎉', '🎊'], 40),
+    // A magic circle of fox fire.
+    wisps: (w, h) => some(14, (i) => {
+      const angle = i * Math.PI * 2 / 14;
+      const far = Math.min(w, h) * 0.3;
+      const x = w / 2 + Math.cos(angle) * far;
+      const y = h / 2 + Math.sin(angle) * far;
+      return blob(x, y, 44, '#4fb6ff', 0.25) + blob(x, y, 24, '#7fd0ff', 0.6) + blob(x, y + 4, 10, '#eafaff');
+    }),
+    // Spears stuck in the screen.
+    spears: (w, h) => some(9, () => {
+      const x = between(80, w - 80);
+      const y = between(200, h - 80);
+      return `<g transform="translate(${x} ${y}) rotate(${between(-35, 35)})">`
+        + '<ellipse rx="22" ry="7" fill="#000" opacity=".35"/><path d="M0 0 V-190" stroke="#9a6a3a" stroke-width="9" stroke-linecap="round"/>'
+        + '<path d="M-14 -182 L0 -224 L14 -182 Z" fill="#dfe3ee" stroke="#6b7280" stroke-width="2"/><path d="M-11 -176 H11" stroke="#ff5d5d" stroke-width="9" stroke-linecap="round"/></g>';
+    }),
+    // Giant three-toed footprints walking across.
+    tracks: (w, h) => {
+      const from = between(h * 0.35, h * 0.7);
+      return some(6, (i) => {
+        const x = w * (i + 0.5) / 6;
+        const y = from + (i % 2 ? 80 : -80);
+        return `<g transform="translate(${x} ${y}) rotate(${90 + between(-10, 10)})" fill="#3f7d3a" opacity=".8">`
+          + '<ellipse cy="20" rx="34" ry="30"/><path d="M-44 -6 L-36 -52 L-18 -12 Z M-13 -16 L0 -68 L13 -16 Z M44 -6 L36 -52 L18 -12 Z"/></g>';
+      });
+    },
+    fireworks: (w, h) => some(8, () => {
+      const x = between(w * 0.1, w * 0.9);
+      const y = between(h * 0.12, h * 0.55);
+      const colour = ['#ff5d5d', '#ffd23f', '#7ecbff', '#7ee081', '#e08bff'][Math.floor(between(0, 5))];
+      return `<g class="burst" style="animation-delay:${between(0, 1.2)}s">` + some(16, (i) => {
+        const angle = i * Math.PI / 8;
+        return `<path d="M${x + Math.cos(angle) * 30} ${y + Math.sin(angle) * 30} L${x + Math.cos(angle) * 110} ${y + Math.sin(angle) * 110}" stroke="${colour}" stroke-width="5" stroke-linecap="round"/>`
+          + blob(x + Math.cos(angle) * 126, y + Math.sin(angle) * 126, 5, colour);
+      }) + '</g>';
+    }),
+    snow: (w, h) => '<g class="snow">' + some(140, () => blob(between(0, w), between(0, h), between(2, 7), '#fff', 0.95).replace('<circle', '<circle stroke="#9fc4e8"')) + '</g>',
+    birthday: (w, h) => rain(['🎉', '🎈'], 30)(w, h) + emoji('🎂', w / 2, h / 2, 200)
+      + `<text x="${w / 2}" y="${h / 2 + 90}" font-size="56" font-weight="800" text-anchor="middle" fill="#ff5c8a" stroke="#fff" stroke-width="8" paint-order="stroke">Happy Birthday!</text>`,
+    photos: (w, h) => some(6, () => {
+      const x = between(40, w - 220);
+      const y = between(80, h - 240);
+      return `<g transform="rotate(${between(-18, 18)} ${x + 90} ${y + 100})"><rect x="${x}" y="${y}" width="180" height="200" fill="#fff" stroke="#bbb"/>`
+        + `<rect x="${x + 14}" y="${y + 14}" width="152" height="140" fill="#bfe0ff"/>${emoji('📸', x + 90, y + 110, 70)}</g>`;
+    }),
+  };
+
+  // Every character breaks the screen in its own shape.
+  const stroke = (d, colour, width, more = '') =>
+    `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`;
+  const glass = (d, colour = '#fff', width = 3) => stroke(d, '#000', width + 4, 'opacity=".5"') + stroke(d, colour, width);
+  const word = (text, x, y, colour, size = 56) =>
+    `<text x="${x}" y="${y}" font-size="${size}" font-weight="900" font-style="italic" text-anchor="middle" fill="${colour}" stroke="#1c1426" stroke-width="10" paint-order="stroke" transform="rotate(${between(-12, 12)} ${x} ${y})">${text}</text>`;
+  const at = (x, y, angle, far) => `${x + Math.cos(angle) * far} ${y + Math.sin(angle) * far}`;
+  // A jagged ray from a point.
+  const ray = (x, y, angle, long, wobble = 0.35, steps = 4) => {
+    let path = `M${x} ${y}`;
+    let [px, py, turn] = [x, y, angle];
+    for (let step = 0; step < steps; step += 1) {
+      turn += between(-wobble, wobble);
+      px += Math.cos(turn) * long / steps;
+      py += Math.sin(turn) * long / steps;
+      path += ` L${px} ${py}`;
+    }
+    return path;
+  };
+  const burst = (x, y, count, draw) => some(count, (i) => draw(i * Math.PI * 2 / count + between(-0.15, 0.15), i));
+
+  const CRACKS = {
+    crack_dragon: (x, y) => blob(x, y, 70, '#ff5a1f', 0.45) + blob(x, y, 40, '#ffb02e', 0.8)
+      + burst(x, y, 11, (a) => { const d = ray(x, y, a, between(120, 260)); return stroke(d, '#1a0d08', 14) + stroke(d, '#ff6a1f', 7) + stroke(d, '#ffe27a', 2.5); })
+      + some(16, () => blob(x + between(-190, 190), y + between(-190, 190), between(3, 9), '#ff8c2f'))
+      + word('ROAAR!', x, y - 150, '#ff8c2f'),
+    crack_panda: (x, y) => burst(x, y, 10, (a) => {
+      const long = between(110, 220);
+      return `<g transform="translate(${x} ${y}) rotate(${a * 180 / Math.PI})"><rect x="24" y="-9" width="${long}" height="18" rx="4" fill="#86d35f" stroke="#2f6b2a" stroke-width="3"/>`
+        + stroke(`M${24 + long * 0.35} -12 v24 M${24 + long * 0.7} -12 v24`, '#2f6b2a', 5) + '</g>';
+    }) + blob(x, y, 30, '#fff') + blob(x - 18, y - 6, 11, '#222') + blob(x + 18, y - 6, 11, '#222') + word('BAMBOOM!', x, y - 190, '#86d35f'),
+    crack_cat: (x, y) => some(2, (set) => some(4, (i) => {
+      const dx = (i - 1.5) * 46 + (set ? 60 : -60);
+      const dir = set ? -1 : 1;
+      const d = `M${x + dx - 110 * dir} ${y - 150} Q${x + dx + 30 * dir} ${y - 20} ${x + dx + 90 * dir} ${y + 150}`;
+      return stroke(d, '#3a0d12', 15, 'opacity=".75"') + stroke(d, '#ff6b6b', 7) + stroke(d, '#fff', 2);
+    })) + word('SCRRATCH!', x, y - 185, '#ffb45c'),
+    crack_calico: (x, y) => some(4, (ring) => some(3, (i) => {
+      const from = i * 2.1 + ring * 0.7;
+      const far = 40 + ring * 44;
+      return glass(`M${at(x, y, from, far)} A${far} ${far} 0 0 1 ${at(x, y, from + 1.5, far)}`, '#ffd23f', 4);
+    })) + burst(x, y, 12, (a) => { const far = between(150, 240); return `<circle cx="${x + Math.cos(a) * far}" cy="${y + Math.sin(a) * far}" r="15" fill="#ffd23f" stroke="#b98300" stroke-width="4"/>`; })
+      + word('KA-CHING!', x, y + 14, '#ffd23f', 46),
+    crack_bunny: (x, y) => {
+      const heart = (k) => `M${x} ${y + 60 * k} C${x - 110 * k} ${y - 10 * k} ${x - 60 * k} ${y - 90 * k} ${x} ${y - 40 * k} C${x + 60 * k} ${y - 90 * k} ${x + 110 * k} ${y - 10 * k} ${x} ${y + 60 * k} Z`;
+      return glass(heart(1), '#ff8fbb', 5) + glass(heart(1.8), '#fff', 3) + burst(x, y, 9, (a) => glass(ray(x + Math.cos(a) * 110, y + Math.sin(a) * 100, a, 110)))
+        + word('BOING!', x, y - 165, '#ff8fbb');
+    },
+    crack_shiba: (x, y) => `<g fill="#2b170a" opacity=".82"><ellipse cx="${x}" cy="${y + 34}" rx="72" ry="60"/>`
+      + [[-92, -42], [-34, -90], [34, -90], [92, -42]].map(([dx, dy]) => `<ellipse cx="${x + dx}" cy="${y + dy}" rx="28" ry="34"/>`).join('') + '</g>'
+      + burst(x, y + 10, 10, (a) => glass(ray(x + Math.cos(a) * 125, y + Math.sin(a) * 115, a, between(70, 130)), '#d9a066'))
+      + word('WOOF!', x, y + 160, '#eda35a'),
+    crack_redpanda: (x, y) => {
+      const spokes = Array.from({ length: 11 }, (_, i) => i * Math.PI * 2 / 11 + between(-0.12, 0.12));
+      return spokes.map((a) => glass(`M${x} ${y} L${at(x, y, a, 240)}`, '#fff', 2.5)).join('')
+        + [45, 95, 150, 215].map((far) => glass(spokes.map((a, i) => `${i ? 'L' : 'M'}${at(x, y, a, far * between(0.9, 1.1))}`).join(' ') + ' Z', '#ffd9c2', 2)).join('')
+        + word('EEP!', x, y - 10, '#e8774a');
+    },
+    crack_fox: (x, y) => some(5, (i) => {
+      const d = ray(x, y, Math.PI * (0.1 + i * 0.2), between(220, 340), 0.8, 7);
+      const fork = ray(x, y, Math.PI * (0.2 + i * 0.2) - 0.5, between(90, 160), 0.9, 4);
+      return stroke(d, '#1d6fd1', 15, 'opacity=".55"') + stroke(d, '#7fd0ff', 7) + stroke(d, '#fff', 2.5) + stroke(fork, '#7fd0ff', 4);
+    }) + blob(x, y, 46, '#7fd0ff', 0.55) + blob(x, y, 20, '#fff') + word('ZZAP!', x, y - 80, '#7fd0ff'),
+    // The bear is heavy: one fissure right across the screen.
+    crack_bear: (x, y, w) => {
+      const wide = w;
+      const top = [];
+      const bottom = [];
+      for (let px = 0; px <= wide; px += 70) {
+        const middle = y + between(-42, 42);
+        const gap = 6 + 36 * Math.max(0, 1 - Math.abs(px - x) / (wide * 0.6));
+        top.push(`${px} ${middle - gap}`);
+        bottom.unshift(`${px} ${middle + gap}`);
+      }
+      return `<path d="M${top.join(' L')} L${bottom.join(' L')} Z" fill="#140b06" stroke="#f0d7b8" stroke-width="4" stroke-linejoin="round"/>`
+        + some(7, () => glass(ray(between(x - 320, x + 320), y, between(0, Math.PI * 2), between(60, 170))))
+        + some(12, () => blob(x + between(-260, 260), y + between(-130, -50), between(7, 18), '#7a5232'))
+        + word('THOOOM!', x, y - 165, '#d9a066', 78);
+    },
+    crack_koala: (x, y) => some(6, (i) => {
+      let d = `M${x} ${y}`;
+      for (let t = 1; t <= 24; t += 1) {
+        const a = i * Math.PI / 3 + t * 0.19;
+        d += ` L${at(x, y, a, t * 9)}`;
+      }
+      return stroke(d, '#274d22', 11, 'opacity=".75"') + stroke(d, '#a8e07a', 4) + emoji('🌿', x + Math.cos(i * Math.PI / 3 + 4.56) * 220, y + Math.sin(i * Math.PI / 3 + 4.56) * 220, 44, i * 60);
+    }) + word('mmm... crack', x, y + 14, '#a8e07a', 40),
+    crack_boy: (x, y) => {
+      const star = (outer, inner) => Array.from({ length: 24 }, (_, i) => `${i ? 'L' : 'M'}${at(x, y, i * Math.PI / 12, i % 2 ? inner : outer * between(0.85, 1.15))}`).join(' ') + ' Z';
+      return `<path d="${star(190, 110)}" fill="#ffd23f" stroke="#1c1426" stroke-width="7" stroke-linejoin="round"/><path d="${star(130, 80)}" fill="#ff5d5d"/>`
+        + burst(x, y, 8, (a) => glass(ray(x + Math.cos(a) * 190, y + Math.sin(a) * 190, a, 100))) + word('BOOM!', x, y + 24, '#fff', 78);
+    },
+    crack_girl: (x, y) => burst(x, y, 13, (a, i) => {
+      const colour = ['#ff9fd0', '#c9a2ff', '#9fe0ff', '#fff3a8'][i % 4];
+      return `<path d="M${at(x, y, a - 0.22, between(30, 60))} L${at(x, y, a, between(150, 270))} L${at(x, y, a + 0.22, between(40, 90))} Z" fill="${colour}" fill-opacity=".55" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>`;
+    }) + some(14, () => emoji('✨', x + between(-260, 260), y + between(-220, 220), between(24, 48))) + word('SHIINE!', x, y + 14, '#ff7aa2'),
+    // A broken camera lens.
+    crack_neutral: (x, y) => [50, 105, 165].map((far) => glass(`M${x - far} ${y} a${far} ${far} 0 1 0 ${far * 2} 0 a${far} ${far} 0 1 0 ${-far * 2} 0`)).join('')
+      + burst(x, y, 6, (a) => glass(`M${at(x, y, a, 50)} L${at(x, y, a + 1.25, 165)}`))
+      + burst(x, y, 5, (a) => glass(ray(x + Math.cos(a) * 165, y + Math.sin(a) * 165, a, 90))) + word('CLICK!', x, y - 190, '#8fd3ff'),
+    crack_pandakid: (x, y) => {
+      let d = `M${x} ${y}`;
+      for (let t = 1; t <= 90; t += 1) d += ` L${at(x, y, t * 0.3, t * 2.3 + between(-4, 4))}`;
+      return glass(d, '#ff7aa2', 7) + stroke(d, '#fff', 2, 'stroke-dasharray="18 18"') + glass(`M${x + 120} ${y + 150} L${x + 210} ${y + 270}`, '#fff', 9)
+        + word('LOLLY!', x, y - 225, '#ff7aa2');
+    },
+    crack_bunnykid: (x, y) => some(9, (i) => {
+      const [cx, cy] = i ? [x + between(-240, 240), y + between(-180, 180)] : [x, y];
+      const r = i ? between(20, 52) : 90;
+      return blob(cx, cy, r, '#ff9fc4', 0.3) + glass(`M${cx - r} ${cy} a${r} ${r} 0 1 0 ${r * 2} 0 a${r} ${r} 0 1 0 ${-r * 2} 0`, '#ffd4e8', 2.5)
+        + burst(cx, cy, 7, (a) => stroke(`M${at(cx, cy, a, r + 10)} L${at(cx, cy, a, r + 28)}`, '#ff5d8f', 5));
+    }) + word('POP!', x, y + 20, '#ff5d8f', 70),
+    crack_dino: (x, y) => `<g fill="#14240d" opacity=".85"><ellipse cx="${x}" cy="${y + 60}" rx="86" ry="72"/>`
+      + `<path d="M${x - 84} ${y + 30} L${x - 150} ${y - 120} L${x - 30} ${y - 6} Z M${x - 40} ${y - 4} L${x} ${y - 180} L${x + 40} ${y - 4} Z M${x + 30} ${y - 6} L${x + 150} ${y - 120} L${x + 84} ${y + 30} Z"/></g>`
+      + burst(x, y + 40, 12, (a) => glass(ray(x + Math.cos(a) * 110, y + 40 + Math.sin(a) * 100, a, between(90, 190)), '#c6ee7a'))
+      + word('STOMP!!', x, y + 200, '#8fcf4a', 70),
+    crack_spiderkid: (x, y) => burst(x, y, 7, (a) => {
+      const far = between(330, 520);
+      return glass(`M${x} ${y} Q${at(x, y, a + 0.14, far * 0.55)} ${at(x, y, a, far)}`, '#fff', 4)
+        + `<circle cx="${x + Math.cos(a) * far}" cy="${y + Math.sin(a) * far}" r="${between(9, 18)}" fill="#fff" stroke="#4a358a" stroke-width="2"/>`;
+    }) + burst(x, y, 16, (a) => blob(x + Math.cos(a) * between(34, 70), y + Math.sin(a) * between(34, 70), between(14, 30), '#fff'))
+      + blob(x, y, 58, '#fff') + word('SPLOOSH!', x, y + 18, '#b6f24a', 60),
+    crack_custom: (x, y) => burst(x, y, 9, (a) => glass(ray(x, y, a, between(100, 240), 0.45))),
+  };
+
+  // The dance floor is where the buddies are: a pool of light there and no bars behind them.
+  // Ends a party or a sea without touching whatever else is on screen.
+  const lightsOff = () => { lights.innerHTML = ''; };
+  function party(x, y) {
+    const colours = ['#ff4fa3', '#4fd8ff', '#ffe14f', '#8dff6a', '#b57bff', '#ff8c4f'];
+    const pick = (i) => colours[i % colours.length];
+    lights.innerHTML = '<div class="shade"></div>'
+      + some(6, (i) => `<div class="beam" style="left:${8 + i * 17}vw;background:linear-gradient(${pick(i)},transparent);animation-delay:-${i * 1.3}s"></div>`)
+      + some(36, (i) => `<div class="dot" style="left:${between(3, 96)}vw;top:${between(8, 82)}vh;background:${pick(i)};animation-delay:-${between(0, 6)}s"></div>`)
+      + some(16, (i) => `<div class="tile" style="left:${i * 6.25}vw;width:6.25vw;background:${pick(i)};animation-delay:-${i * 0.45}s"></div>`)
+      + `<div style="position:absolute;left:${x - 280}px;bottom:0;width:560px;height:110px;border-radius:50%;background:radial-gradient(closest-side,#fff8,transparent)"></div>`
+      + some(32, (i) => Math.abs((i * 3.125 + 1.5) / 100 * innerWidth - x) < 300 ? '' : `<div class="bar" style="left:${i * 3.125 + 0.5}vw;width:2.1vw;height:${between(40, 110)}px;background:${pick(i)};animation-delay:-${between(0, 2)}s"></div>`)
+      + some(10, (i) => `<div class="note" style="left:${between(4, 94)}vw;color:${pick(i)};animation-delay:-${between(0, 5)}s">${['♪', '♫', '♬'][i % 3]}</div>`)
+      + '<div class="ball">🪩</div>';
+  }
+
+  // Each character sails on something of its own: [top colour, deep colour, what floats in it].
+  const SEAS = {
+    sea_dragon: ['#ff8c2f', '#b81d00', '🔥'], sea_panda: ['#9fe3a8', '#2f8f5a', '🎋'],
+    sea_cat: ['#fffaf0', '#e6d6b8', '🐟'], sea_calico: ['#ffe27a', '#c9930a', '🪙'],
+    sea_bunny: ['#ffb45c', '#e06a12', '🥕'], sea_shiba: ['#c79a6b', '#7a4a22', '🦴'],
+    sea_redpanda: ['#ffd0a0', '#d9682f', '🍎'], sea_fox: ['#8f8cf0', '#2c2670', '⭐'],
+    sea_bear: ['#ffc23d', '#c97a00', '🍯'], sea_koala: ['#a8e6cf', '#3f8f76', '🌿'],
+    sea_boy: ['#6fd0ff', '#1668b8', '🐠'], sea_girl: ['#ffb3d9', '#d9508f', '🌸'],
+    sea_neutral: ['#ff7a5c', '#b8321d', '🍕'], sea_pandakid: ['#cde88a', '#6f9a2e', '🍡'],
+    sea_bunnykid: ['#e8f6ff', '#9fd0f0', '🫧'], sea_dino: ['#9fcf4a', '#3f6b1a', '🥚'],
+    sea_spiderkid: ['#efeaff', '#8a72cc', '🕸️'],
+    sea_custom: ['#6fd0ff', '#1668b8', '🐚'],
+  };
+  function sea(kind, floor) {
+    const [top, deep, floating] = SEAS[kind] || SEAS.sea_custom;
+    const surface = Math.min(floor, innerHeight - 24);
+    const depth = innerHeight - surface;
+    const wave = (colour, lift) => `<svg width="100%" height="${depth + 20}" viewBox="0 0 1600 ${depth + 20}" preserveAspectRatio="none"><path fill="${colour}" d="M0 20 ${some(16, () => `q25 ${-lift} 50 0 t50 0 `)}V${depth + 20} H0 Z"/></svg>`;
+    lights.innerHTML = `<div style="position:absolute;left:0;right:0;top:${surface - 20}px;bottom:0;overflow:hidden;opacity:.82">`
+      + `<div class="tide back" style="top:-4px">${wave(deep, 22)}</div><div class="tide" style="top:8px">${wave(top, 16)}</div></div>`
+      + some(14, (i) => `<div class="float" style="left:${between(2, 96)}vw;top:${surface + between(8, Math.max(10, depth - 46))}px;animation-delay:-${between(0, 3)}s">${floating}</div>`);
+  }
+
+  // A character's own line, in the colours of its sea and hung with its favourite thing.
+  function rope(kind, x1, y1, x2, y2, ms, reel) {
+    const [top, deep, bead] = SEAS[kind] || SEAS.sea_custom;
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    const line = document.createElement('div');
+    const web = kind === 'sea_spiderkid';
+    line.className = `rope${reel ? ' reel' : ''}${web ? ' web' : ''}`;
+    line.style.cssText = `left:${x1}px;top:${y1}px;width:${length}px;rotate:${Math.atan2(y2 - y1, x2 - x1)}rad;`
+      + `background:repeating-linear-gradient(90deg,${top} 0 14px,${deep} 14px 22px);animation-duration:${ms / 2}ms`;
+    if (!reel && !web) line.innerHTML = some(Math.floor(length / 120), (i) => `<span style="left:${(i + 1) * 120}px">${bead}</span>`);
+    ropes.appendChild(line);
+    setTimeout(() => line.remove(), ms);
+  }
+
+  // A web tied at one point, its other end following the buddy through the points it will pass.
+  function swing(kind, x, y, points, ms) {
+    const line = document.createElement('div');
+    line.className = 'rope web';
+    line.style.cssText = `left:${x}px;top:${y}px`;
+    ropes.appendChild(line);
+    line.animate(points.map(([px, py]) => ({ rotate: `${Math.atan2(py - y, px - x)}rad`, width: `${Math.hypot(px - x, py - y)}px` })), { duration: ms, fill: 'forwards' });
+    setTimeout(() => line.remove(), ms + 300);
+  }
+
+  // The width and height are passed in: the window may still be resizing to another monitor.
+  function mark(kind, x, y, w = innerWidth, h = innerHeight) {
+    const hit = kind in CRACKS;
+    const art = hit ? CRACKS[kind](x, y, w) : MARKS[kind](w, h);
+    marks.insertAdjacentHTML('beforeend', `<svg${hit ? ' class="hit"' : ''}>${art}</svg>`);
+    // A few at most, however fast the button is pressed.
+    while (marks.children.length > 3) marks.firstChild.remove();
+  }
+
   /* A jagged path from one point to another. */
   function bolt([x1, y1], [x2, y2]) {
     const steps = 9;
@@ -37,14 +429,14 @@
     if (plugged) {
       let paths = points.map(([x, y]) => bolt([x + (Math.random() - .5) * 260, 0], [x, y])).join('');
       if (points.length > 1) paths += bolt(points[0], points[1]);
-      document.body.innerHTML = `<svg class="bolts">${paths}</svg>`;
+      flash.innerHTML = `<svg class="bolts">${paths}</svg>`;
     } else {
-      document.body.innerHTML = '<div class="dim"></div>' + points.map(([x, y]) => `<div class="plug" style="left:${x}px;top:${y - 70}px">&#128268;</div>`).join('');
+      flash.innerHTML = '<div class="dim"></div>' + points.map(([x, y]) => `<div class="plug" style="left:${x}px;top:${y - 70}px">&#128268;</div>`).join('');
     }
   }
 
   function pulse(x, y) {
-    document.body.innerHTML = '<div class="flash"></div><div class="ring"></div><div class="icon">&#10227;</div>';
+    flash.innerHTML = '<div class="flash"></div><div class="ring"></div><div class="icon">&#10227;</div>';
     const ring = document.querySelector('.ring');
     ring.style.left = x + 'px';
     ring.style.top = y + 'px';

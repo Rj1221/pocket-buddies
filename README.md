@@ -3,18 +3,48 @@
 Two chubby companions that live on your screen. They walk, sit on your windows, ride a bike
 together, swing, sing, squabble and hug it out, and they cheer you on while you work.
 
+![A dragon and a panda battle, the panda wins, and they hug](docs/battle.gif)
+
+**Free, for macOS and Windows: [download the latest release](../../releases/latest).**
+
 ## What they do
 
 - **Play:** dance, sing, stunts, bike, car, swing, skateboard, balloon, reading, rolling, bamboo,
   guitar, kite, umbrella, fishing, football, yoga, coffee, bubbles, cake, high five, hug, fight
   (which always ends in a hug), and a "bonk!" when they walk into each other
+- **Battle:** pick it in the dashboard. They take turns hitting until one runs out of hearts.
+  Click your favourite to cheer it on, and its next hit is its signature move
+- **Throw:** let go of one while still moving and it flies. Each character flies its own way (the
+  dragon glides, the koala hugs the wall), and each breaks the screen in its own shape on impact
+- **Mischief:** every character leaves its own mess on your screen, from cake splats to paw prints.
+  It fades in a few seconds, and Ctrl+Alt+P clears it at once
+- **Gifts:** a box parachutes in up to twice a day. Open it to fill a 40 item album, some of them
+  rare, and wear what you find
+- **Grow up:** they start as babies, grow up on day 3 and turn legend on day 14, with a new move
+  each time
+- **Festivals:** fireworks for Diwali and New Year, snow in December, a cake on your birthday
+- **Quiet when asked:** hide them a few times just after they start something and they keep to
+  themselves for the day
+- **Tic-tac-toe:** play your buddy from the dashboard. It can be beaten
+- **Favourites:** every character has its own food and pastime. The panda loves bamboo, the bunny
+  wants carrots, the bear goes fishing
+- **Focus mode:** they walk to the corner and sit quietly. Only permission prompts, meetings and
+  health reminders reach you
+- **Deep thoughts:** now and then one stops to wonder about something only its kind would
+- **Adventure:** they climb the walls, walk the ceiling and cross the screen between its
+  corners, by their own rope (honey for the bear, bamboo for the panda), a spinning jump or a
+  balloon. Grab one and it drops. The dragon flies the whole way.
+- **DJ party:** one takes the decks, the other hits the floor, then they swap. Disco ball,
+  spotlights and a light-up floor, and every character has its own dance. Turn on sound for a beat
+- **Fly and sail:** every character has its own craft (a honey barrel, a bamboo raft, a rocket, a
+  swan) on its own sea, and Ship fills the bottom of the screen with it
 - **React:** pick one up, lift it high, drop it. A big fall ripples the whole screen. Plug the
   charger in and lightning strikes; pull it out and they run flat
 - **Ride together:** one starts pedalling, the other runs over and hops on
 - **Help:** water and break reminders, meeting reminders, focus timer, to-do list, daily missions
 - **Grow:** feed them, earn XP, unlock a hat, glasses, a cape and a crown
-- **Yours:** fifteen original characters (panda, cats, bunny, shiba, red panda, fox, bear, koala,
-  dragon and more), your own pictures as characters, size, speed, rules of your own
+- **Yours:** seventeen original characters (panda, cats, bunny, shiba, red panda, fox, bear, koala,
+  dragon, dinosaur, a web-swinging spider-hoodie kid and more), your own pictures as characters, size, speed, rules of your own
 
 ## Install
 
@@ -26,6 +56,8 @@ The app is not code-signed yet, so your computer warns you the first time:
   Privacy & Security**, scroll down and choose **Open Anyway**. If macOS instead says the app is
   damaged, run `xattr -dr com.apple.quarantine "/Applications/Pocket Buddies.app"` in Terminal.
 - **Windows:** on the blue SmartScreen window, choose **More info → Run anyway**.
+
+On macOS buddies can walk, and be thrown, between side by side monitors. On Windows they stay on the main monitor.
 
 Windows support is new and has had far less testing than macOS. Please report problems.
 

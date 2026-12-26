@@ -29,6 +29,21 @@ mod mac {
         fn getloadavg(averages: *mut f64, count: i32) -> i32;
     }
 
+    /// The effect window has to stay under the buddies. "Always on top" gives all of them the
+    /// same level (5), and then whichever was shown last covers the rest. Main thread only.
+    pub fn below_buddies(ns_window: *mut std::ffi::c_void) {
+        #[link(name = "objc")]
+        extern "C" {
+            fn sel_registerName(name: *const u8) -> *const std::ffi::c_void;
+            fn objc_msgSend();
+        }
+        type SetLevel = unsafe extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_void, isize);
+        unsafe {
+            let send: SetLevel = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            send(ns_window, sel_registerName(b"setLevel:\0".as_ptr()), 4);
+        }
+    }
+
     /// (app name, bounds) of normal windows, front-most first. Titles are never read.
     pub fn windows(_scale: f64) -> Vec<(String, Rect)> {
         let Some(list) = copy_window_info(

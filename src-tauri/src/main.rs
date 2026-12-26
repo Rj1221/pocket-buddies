@@ -6,7 +6,8 @@ mod platform;
 
 use base64::Engine;
 use brain::{
-    look, Brain, Settings, Store, Todo, World, ACTS, DUOS, EVENTS, ROLES, SKINS, TICK_MS,
+    sits_high, window_corner,
+    look, nearest, snack, Brain, Rect, Settings, Store, Todo, World, ACTS, DUOS, EVENTS, ITEMS, ROLES, SKINS, TICK_MS,
 };
 use chrono::{Datelike, Timelike};
 use serde_json::{json, Value};
@@ -15,7 +16,7 @@ use std::{
     path::PathBuf,
     sync::Mutex,
     thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{
     menu::MenuBuilder, tray::TrayIconBuilder, AppHandle, LogicalPosition, LogicalSize, Manager,
@@ -26,23 +27,57 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 const LABELS: [&str; 2] = ["pet", "pet2"];
 const MAX_PICTURE_BYTES: usize = 2 * 1024 * 1024;
 
+/// One monitor, in the points that window positions use.
 #[derive(Clone, Copy)]
 struct Screen {
-    scale: f64,
-    left: f64,
-    right: f64,
-    top: f64,
-    floor: f64,
-    width: f64,
-    height: f64,
+    /// Without the menu bar, dock or taskbar.
+    usable: Rect,
+    full: Rect,
 }
 
 struct Shared {
     brain: Brain,
     hidden: bool,
-    screen: Screen,
+    /// The main monitor first.
+    screens: Vec<Screen>,
+    /// The main monitor's scale, which is what cursor positions are multiplied by.
+    scale: f64,
     /// Last state sent to each pet page, so it is only sent on change.
     sent: [String; 2],
+}
+
+/// The main monitor's scale and every monitor, the main one first.
+fn read_screens(app: &AppHandle) -> Option<(f64, Vec<Screen>)> {
+    let primary = app.primary_monitor().ok()??;
+    let scale = primary.scale_factor();
+    let mut monitors = vec![primary];
+    // Windows stays on the main monitor: monitors with different scaling do not share one space there.
+    if cfg!(not(windows)) {
+        let first = *monitors[0].position();
+        let others = app.available_monitors().unwrap_or_default();
+        monitors.extend(others.into_iter().filter(|monitor| *monitor.position() != first));
+    }
+    let screens = monitors
+        .iter()
+        .map(|monitor| {
+            let scale = monitor.scale_factor();
+            let rect = |position: tauri::PhysicalPosition<i32>, size: tauri::PhysicalSize<u32>| {
+                let corner = position.to_logical::<f64>(scale);
+                let room = size.to_logical::<f64>(scale);
+                Rect { left: corner.x, top: corner.y, width: room.width, height: room.height }
+            };
+            let area = monitor.work_area();
+            Screen {
+                usable: rect(area.position, area.size),
+                full: rect(*monitor.position(), *monitor.size()),
+            }
+        })
+        .collect();
+    Some((scale, screens))
+}
+
+fn usable(screens: &[Screen]) -> Vec<Rect> {
+    screens.iter().map(|screen| screen.usable).collect()
 }
 
 fn data_dir() -> PathBuf {
@@ -162,20 +197,22 @@ fn cursor_position(app: &AppHandle, scale: f64) -> (f64, f64) {
         .unwrap_or((-1.0, -1.0))
 }
 
-fn world(screen: Screen, windows: Vec<brain::Rect>, cursor_x: f64) -> World {
+fn world(screens: &[Screen], windows: Vec<Rect>, cursor_x: f64) -> World {
+    let main = screens[0].usable;
     World {
-        left: screen.left,
-        right: screen.right,
-        top: screen.top,
-        floor: screen.floor,
+        left: main.left,
+        right: main.left + main.width,
+        top: main.top,
+        floor: main.top + main.height,
         windows,
         cursor_x,
+        screens: usable(screens),
     }
 }
 
-fn world_now(app: &AppHandle, screen: Screen) -> World {
-    let windows = platform::windows(screen.scale).into_iter().map(|(_, rect)| rect).collect();
-    world(screen, windows, cursor_position(app, screen.scale).0)
+fn world_now(app: &AppHandle, shared: &Shared) -> World {
+    let windows = platform::windows(shared.scale).into_iter().map(|(_, rect)| rect).collect();
+    world(&shared.screens, windows, cursor_position(app, shared.scale).0)
 }
 
 fn open_dashboard(app: &AppHandle) {
@@ -194,10 +231,18 @@ fn ready(window: WebviewWindow, shared: State<Mutex<Shared>>) {
 }
 
 #[tauri::command]
-fn hold(held: bool, window: WebviewWindow, shared: State<Mutex<Shared>>) {
+fn hold(
+    held: bool,
+    throw: Option<(f64, f64)>,
+    window: WebviewWindow,
+    shared: State<Mutex<Shared>>,
+) {
     let index = pet_index(&window);
     let mut shared = shared.lock().unwrap();
     shared.brain.grab(index, held);
+    if let Some((speed_x, speed_y)) = throw.filter(|_| !held) {
+        shared.brain.fling(index, speed_x, speed_y);
+    }
     let pet = &shared.brain.pets[index];
     eprintln!("pet{index} held={held} at x={:.0} y={:.0}", pet.x, pet.y);
 }
@@ -206,11 +251,12 @@ fn hold(held: bool, window: WebviewWindow, shared: State<Mutex<Shared>>) {
 fn drag(x: f64, y: f64, window: WebviewWindow, shared: State<Mutex<Shared>>) {
     let position = {
         let mut shared = shared.lock().unwrap();
-        let screen = shared.screen;
+        let areas = usable(&shared.screens);
         let size = shared.brain.store.settings.size;
-        let pet = &mut shared.brain.pets[pet_index(&window)];
         // The OS keeps windows below the menu bar, so the sums must use the same limit.
-        let y = y.max(screen.top);
+        let top = nearest(&areas, x + size * 0.75, y + size).map_or(0.0, |index| areas[index].top);
+        let pet = &mut shared.brain.pets[pet_index(&window)];
+        let y = y.max(top);
         // The window is 1.5 pets wide and tall, with the pet at the bottom middle.
         pet.x = x + size * 0.25;
         pet.y = y + size * 0.5;
@@ -240,6 +286,10 @@ fn get_state(shared: State<Mutex<Shared>>) -> Value {
     json!({
         "store": brain.store,
         "level": brain.level(),
+        "quiet": brain.quiet(),
+        "calm": brain.calm,
+        "items": ITEMS,
+        "stage": brain.stage(),
         "unlocked": brain.unlocked(),
         "missions": brain.missions(),
         "skins": SKINS.iter().map(|skin| skin.to_string()).chain(custom).collect::<Vec<_>>(),
@@ -276,6 +326,21 @@ fn save_todos(todos: Vec<Todo>, shared: State<Mutex<Shared>>) {
 }
 
 #[tauri::command]
+fn wear_item(picture: String, shared: State<Mutex<Shared>>) {
+    let mut shared = shared.lock().unwrap();
+    shared.brain.wear_item(&picture);
+    shared.sent = Default::default();
+    save_store(&shared.brain.store);
+}
+
+#[tauri::command]
+fn tic_tac_toe(board: Vec<u8>, shared: State<Mutex<Shared>>) -> Result<Value, String> {
+    let mut board: [u8; 9] = board.try_into().map_err(|_| "The board needs 9 cells.")?;
+    let result = shared.lock().unwrap().brain.tic_tac_toe(&mut board);
+    Ok(json!({ "board": board, "result": result }))
+}
+
+#[tauri::command]
 fn save_character(name: String, data_url: String) -> Result<(), String> {
     write_character(&name, &data_url)
 }
@@ -292,19 +357,26 @@ fn do_action(app: &AppHandle, name: &str) {
             save_store(&shared.brain.store);
             app.exit(0);
         }
-        "toggle" => shared.hidden = !shared.hidden,
+        "toggle" => {
+            shared.hidden = !shared.hidden;
+            if shared.hidden {
+                shared.brain.hidden_by_user();
+            }
+        }
+        "wake" => shared.brain.wake(),
+        "calm" => shared.brain.toggle_calm(),
         "feed" => shared.brain.feed(),
         "water" => shared.brain.drank_water(),
         "pomodoro" => shared.brain.toggle_pomodoro(),
         "play_all" => shared.brain.play_all(),
         "surprise" => {
-            let world = world_now(app, shared.screen);
+            let world = world_now(app, &shared);
             let shows = ["dance", "sing", "stunt", "bike", "car", "swing", "fight", "hug"];
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
             shared.brain.trick(shows[now.subsec_micros() as usize % shows.len()], &world);
         }
         trick => {
-            let world = world_now(app, shared.screen);
+            let world = world_now(app, &shared);
             shared.brain.trick(trick, &world);
         }
     }
@@ -315,24 +387,50 @@ fn action(name: String, app: AppHandle) {
     do_action(&app, &name);
 }
 
-/// A short screen-wide effect. The window ignores the mouse and Rust always closes it.
-fn screen_effect(app: &AppHandle, script: String) {
+/// Draws a screen-wide effect. The window ignores the mouse, and `animate` hides it once
+/// `until` passes.
+fn screen_effect(
+    app: &AppHandle,
+    area: Rect,
+    script: String,
+    lasts: Duration,
+    until: &mut Option<Instant>,
+) {
     let Some(overlay) = app.get_webview_window("fx") else {
         return;
     };
     // Never cover the screen unless clicks are sure to pass through.
     if let Err(error) = overlay.set_ignore_cursor_events(true) {
-        eprintln!("refresh effect skipped, click-through failed: {error}");
+        eprintln!("screen effect skipped, click-through failed: {error}");
         return;
+    }
+    // Size before position: resizing moves the top edge on macOS.
+    let moved = overlay
+        .set_size(LogicalSize::new(area.width, area.height))
+        .and_then(|_| overlay.set_position(LogicalPosition::new(area.left, area.top)));
+    if let Err(error) = moved {
+        eprintln!("could not move the effect window: {error}");
     }
     let _ = overlay.eval(script);
     let _ = overlay.show();
-    thread::spawn(move || {
-        thread::sleep(Duration::from_millis(800));
-        if let Err(error) = overlay.hide() {
-            eprintln!("could not hide the effect window: {error}");
-        }
-    });
+    let end = Instant::now() + lasts;
+    *until = Some(until.map_or(end, |current| current.max(end)));
+    eprintln!(
+        "effect window visible={:?} at={:?} size={:?}",
+        overlay.is_visible().ok(),
+        overlay.outer_position().ok(),
+        overlay.outer_size().ok()
+    );
+}
+
+fn hide_effects(app: &AppHandle) {
+    let Some(overlay) = app.get_webview_window("fx") else {
+        return;
+    };
+    let _ = overlay.eval("clear()");
+    if let Err(error) = overlay.hide() {
+        eprintln!("could not hide the effect window: {error}");
+    }
 }
 
 /// Which event an app coming to the front should raise for this kind of user.
@@ -365,7 +463,12 @@ fn animate(app: AppHandle) {
     let mut mouse = (-1.0, -1.0);
     let (mut busy, mut low) = (false, false);
     let mut powered = platform::plugged_in();
-    let scale = app.state::<Mutex<Shared>>().lock().unwrap().screen.scale;
+    let mut effects_until: Option<Instant> = None;
+    // How long a tick really takes against how long it should, so that a web drawn by the
+    // effect page keeps time with the buddy hanging from it.
+    let mut pace = 1.0;
+    let mut ticked = Instant::now();
+    let mut scale = app.state::<Mutex<Shared>>().lock().unwrap().scale;
 
     for tick in 0u64.. {
         // Listing windows is far costlier than a tick, so about 3 times a second is enough.
@@ -379,13 +482,21 @@ fn animate(app: AppHandle) {
         let cursor = mouse;
         // Asked outside the lock below, because it starts a process and a drag must not wait for it.
         let battery = (tick % 4000 == 100).then(platform::battery_low);
+        // Monitors get plugged in and pulled out. Asked outside the lock, like the battery.
+        let screens = (tick % 66 == 33).then(|| read_screens(&app)).flatten();
         let mut moves = Vec::new();
         let mut crashes = Vec::new();
         let mut lightning = None;
+        let mut marks = Vec::new();
+        let hide_now;
+        let mut lights_off = false;
         {
             let shared = app.state::<Mutex<Shared>>();
             let mut shared = shared.lock().unwrap();
-            let screen = shared.screen;
+            if let Some((main_scale, screens)) = screens {
+                scale = main_scale;
+                (shared.scale, shared.screens) = (main_scale, screens);
+            }
 
             if tick % 10 == 0 {
                 for event in take_events() {
@@ -394,7 +505,8 @@ fn animate(app: AppHandle) {
                     match event.strip_prefix("trick:") {
                         Some(name) => {
                             let windows = seen.iter().map(|(_, rect)| *rect).collect();
-                            shared.brain.trick(name, &world(screen, windows, cursor.0));
+                            let world = world(&shared.screens, windows, cursor.0);
+                            shared.brain.trick(name, &world);
                         }
                         None => shared.brain.react(&event),
                     }
@@ -405,7 +517,8 @@ fn animate(app: AppHandle) {
                         shared.brain.react(event);
                     } else {
                         let windows = seen.iter().map(|(_, rect)| *rect).collect();
-                        shared.brain.hop_to_front(&world(screen, windows, cursor.0));
+                        let world = world(&shared.screens, windows, cursor.0);
+                        shared.brain.hop_to_front(&world);
                     }
                     front_app = front;
                 }
@@ -414,6 +527,7 @@ fn animate(app: AppHandle) {
             if tick % 60 == 0 {
                 let now = chrono::Local::now();
                 let minute = (now.hour() * 60 + now.minute()) as i32;
+                shared.brain.set_date(now.year(), now.month(), now.day());
                 shared.brain.set_clock(i64::from(now.num_days_from_ce()), minute);
             }
             // React when a problem starts, not for as long as it lasts.
@@ -445,11 +559,18 @@ fn animate(app: AppHandle) {
 
             let rects = seen.iter().map(|(_, rect)| *rect).collect();
             let hidden = shared.hidden;
-            for index in shared.brain.tick(&world(screen, rects, cursor.0)) {
+            let now = world(&shared.screens, rects, cursor.0);
+            let full: Vec<Rect> = shared.screens.iter().map(|screen| screen.full).collect();
+            // The monitor to draw an effect on, and the point as seen from its corner.
+            let on_screen = |x: f64, y: f64| {
+                let area = full[nearest(&full, x, y).unwrap_or(0)];
+                (area, x - area.left, y - area.top)
+            };
+            for index in shared.brain.tick(&now) {
                 let pet = &shared.brain.pets[index];
                 eprintln!("pet{index} big landing");
                 if shared.brain.store.settings.refresh_effect {
-                    crashes.push((pet.x, pet.y + shared.brain.store.settings.size));
+                    crashes.push(on_screen(pet.x, pet.y + shared.brain.store.settings.size));
                 }
             }
 
@@ -458,11 +579,51 @@ fn animate(app: AppHandle) {
             if let Some(plugged) = shared.brain.strike.take() {
                 if !hidden && shared.brain.store.settings.refresh_effect {
                     // The bolts aim at the middle of each buddy.
-                    let points: Vec<[f64; 2]> = shared.brain.pets[..count]
-                        .iter()
-                        .map(|pet| [pet.x + size / 2.0, pet.y + size / 2.0])
+                    let centre = |index: usize| {
+                        let pet = &shared.brain.pets[index];
+                        (pet.x + size / 2.0, pet.y + size / 2.0)
+                    };
+                    let (area, ..) = on_screen(centre(0).0, centre(0).1);
+                    let points: Vec<[f64; 2]> = (0..count)
+                        .map(|index| [centre(index).0 - area.left, centre(index).1 - area.top])
                         .collect();
-                    lightning = Some(format!("charger({plugged},{})", json!(points)));
+                    lightning = Some((area, format!("charger({plugged},{})", json!(points))));
+                }
+            }
+            hide_now = hidden;
+            // Drained even when not shown, so marks never pile up for later.
+            for (kind, x, y) in std::mem::take(&mut shared.brain.marks) {
+                if kind == "party_off" || kind == "sea_off" {
+                    lights_off = true;
+                } else if !hidden && shared.brain.store.settings.refresh_effect {
+                    let (area, x, y) = on_screen(x, y);
+                    let (w, h) = (area.width, area.height);
+                    let (script, lasts) = if kind.starts_with("sea_") {
+                        (format!("sea(\"{kind}\",{y:.0})"), Duration::from_secs(30))
+                    } else if kind == "party" {
+                        (format!("party({x:.0},{y:.0})"), Duration::from_secs(40))
+                    } else {
+                        (format!("mark(\"{kind}\",{x:.0},{y:.0},{w:.0},{h:.0})"), Duration::from_secs(4))
+                    };
+                    marks.push((area, script, lasts));
+                }
+            }
+            for rope in std::mem::take(&mut shared.brain.ropes) {
+                if !hidden && shared.brain.store.settings.refresh_effect {
+                    let (area, x1, y1) = on_screen(rope.from.0, rope.from.1);
+                    let (x2, y2) = (rope.to.0 - area.left, rope.to.1 - area.top);
+                    let ms = (rope.ms as f64 * pace) as u64;
+                    let script = if rope.swing.is_empty() {
+                        format!(
+                            "rope(\"{}\",{x1:.0},{y1:.0},{x2:.0},{y2:.0},{ms},{})",
+                            rope.kind, rope.reel
+                        )
+                    } else {
+                        let points: Vec<[f64; 2]> =
+                            rope.swing.iter().map(|point| [point.0 - area.left, point.1 - area.top]).collect();
+                        format!("swing(\"{}\",{x1:.0},{y1:.0},{},{ms})", rope.kind, json!(points))
+                    };
+                    marks.push((area, script, Duration::from_millis(ms + 400)));
                 }
             }
             let riding = shared.brain.riding;
@@ -471,7 +632,11 @@ fn animate(app: AppHandle) {
                 // A passenger is drawn inside the driver's window.
                 let visible = !hidden && index < count && !(riding && index == 1);
                 let pet = &shared.brain.pets[index];
-                let act = look(pet, size, screen.floor);
+                let screen = nearest(&now.screens, pet.x + size / 2.0, pet.y + size / 2.0)
+                    .map(|index| now.screens[index]);
+                let floor = screen.map_or(now.floor, |screen| screen.top + screen.height);
+                let top = screen.map_or(now.top, |screen| screen.top);
+                let act = look(pet, size, floor);
                 let face = if pet.direction < 0.0 { "left" } else { "right" };
                 let settings = &shared.brain.store.settings;
                 let wear: Vec<&String> = settings
@@ -489,8 +654,13 @@ fn animate(app: AppHandle) {
                 };
                 let state = json!({
                     "act": act, "dir": face, "say": pet.say, "wear": wear,
+                    "side": pet.side, "high": sits_high(pet, size, top), "leap": pet.leaping,
                     "skin": settings.skins[index], "rider": rider,
                     "sound": settings.sound && index == 0 && !shared.brain.focusing(), "gaze": gaze,
+                    "gift": index == 0 && shared.brain.store.gift_waiting,
+                    "topper": shared.brain.topper(),
+                    "stage": shared.brain.stage(),
+                    "food": snack(&settings.skins[index]),
                 })
                 .to_string();
                 // Only the pet itself catches the mouse; the space around it lets clicks through.
@@ -499,7 +669,10 @@ fn animate(app: AppHandle) {
                     && cursor.1 >= pet.y
                     && cursor.1 <= pet.y + size;
                 let catch_mouse = pet.held || over_pet;
-                let position = (!pet.held).then(|| (pet.x - size * 0.25, pet.y - size * 0.5, size));
+                let position = (!pet.held).then(|| {
+                    let (x, y) = window_corner(pet, size, top);
+                    (x, y, size)
+                });
                 let art = (state != shared.sent[index])
                     .then(|| character_art(&settings.skins[index], act));
                 if art.is_some() {
@@ -513,6 +686,8 @@ fn animate(app: AppHandle) {
             let Some(window) = windows.get(index) else {
                 continue;
             };
+            // A new pose may sit on another side of the window, so the window moves with it.
+            let posed = art.is_some();
             if let Some(art) = art {
                 let art = serde_json::to_string(&art).unwrap_or_else(|_| "null".into());
                 if let Err(error) = window.eval(format!("render({state},{art})")) {
@@ -521,7 +696,7 @@ fn animate(app: AppHandle) {
                 eprintln!("pet{index} {state}");
             }
             // Moving a window is costly; every other tick still looks like walking.
-            if let Some((x, y, size)) = position.filter(|_| tick % 2 == 0) {
+            if let Some((x, y, size)) = position.filter(|_| posed || tick % 2 == 0) {
                 // Size before position: resizing moves the top edge on macOS.
                 if placed[index].2 != size {
                     let _ = window.set_size(LogicalSize::new(size * 1.5, size * 1.5));
@@ -546,13 +721,31 @@ fn animate(app: AppHandle) {
                 ignoring[index] = !catch_mouse;
             }
         }
-        for (x, y) in crashes {
-            screen_effect(&app, format!("pulse({x:.0},{y:.0})"));
+        let short = Duration::from_millis(800);
+        if lights_off {
+            if let Some(overlay) = app.get_webview_window("fx") {
+                let _ = overlay.eval("lightsOff()");
+            }
+            // Whatever else is drawn gets its few seconds, then the window goes.
+            effects_until = effects_until.map(|end| end.min(Instant::now() + Duration::from_secs(4)));
         }
-        if let Some(script) = lightning {
-            screen_effect(&app, script);
+        for (area, x, y) in crashes {
+            screen_effect(&app, area, format!("pulse({x:.0},{y:.0})"), short, &mut effects_until);
+        }
+        if let Some((area, script)) = lightning {
+            screen_effect(&app, area, script, short, &mut effects_until);
+        }
+        for (area, script, lasts) in marks {
+            screen_effect(&app, area, script, lasts, &mut effects_until);
+        }
+        // Ctrl+Alt+P clears the screen at once, for screen sharing.
+        if effects_until.is_some_and(|end| hide_now || Instant::now() >= end) {
+            hide_effects(&app);
+            effects_until = None;
         }
         thread::sleep(Duration::from_millis(TICK_MS));
+        pace = 0.95 * pace + 0.05 * (ticked.elapsed().as_secs_f64() * 1000.0 / TICK_MS as f64).clamp(1.0, 2.0);
+        ticked = Instant::now();
     }
 }
 
@@ -573,7 +766,7 @@ fn main() {
         )
         .invoke_handler(tauri::generate_handler![
             ready, hold, drag, poke, dashboard, get_state, save_settings, save_todos,
-            save_character, action
+            save_character, action, wear_item, tic_tac_toe
         ])
         .on_window_event(|window, event| {
             // Closing the dashboard only hides it, so it can be opened again.
@@ -586,39 +779,23 @@ fn main() {
             fs::create_dir_all(data_dir().join("characters"))?;
             // Events from while the app was closed are stale.
             take_events();
-            let monitor = app.primary_monitor()?.ok_or("no primary monitor")?;
-            let scale = monitor.scale_factor();
-            let size = monitor.size().to_logical::<f64>(scale);
-            let area = monitor.work_area();
-            let corner = area.position.to_logical::<f64>(scale);
-            let room = area.size.to_logical::<f64>(scale);
-            let screen = Screen {
-                scale,
-                left: corner.x,
-                right: corner.x + room.width,
-                top: corner.y,
-                floor: corner.y + room.height,
-                width: size.width,
-                height: size.height,
-            };
-            eprintln!(
-                "screen {}x{} usable top={} floor={}",
-                screen.width, screen.height, screen.top, screen.floor
-            );
+            let (scale, screens) = read_screens(app.handle()).ok_or("no primary monitor")?;
+            for screen in &screens {
+                eprintln!("screen full={:?} usable={:?}", screen.full, screen.usable);
+            }
+            #[cfg(target_os = "macos")]
+            platform::below_buddies(app.get_webview_window("fx").ok_or("fx window missing")?.ns_window()?);
             let seed = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
             let store = load_store();
             let first_run = !store.settings.onboarded;
-            let brain = Brain::new(store, &world(screen, Vec::new(), 0.0), seed);
+            let brain = Brain::new(store, &world(&screens, Vec::new(), 0.0), seed);
             app.manage(Mutex::new(Shared {
                 brain,
                 hidden: false,
-                screen,
+                screens,
+                scale,
                 sent: Default::default(),
             }));
-
-            let overlay = app.get_webview_window("fx").ok_or("fx window missing")?;
-            overlay.set_size(LogicalSize::new(screen.width, screen.height))?;
-            overlay.set_position(LogicalPosition::new(0.0, 0.0))?;
 
             let menu = MenuBuilder::new(app)
                 .text("dashboard", "Open dashboard")
@@ -626,6 +803,8 @@ fn main() {
                 .text("surprise", "Surprise me")
                 .text("feed", "Feed")
                 .text("water", "I drank water")
+                .text("party", "DJ party")
+                .text("calm", "Focus mode on / off")
                 .text("pomodoro", "Start / stop focus timer")
                 .text("toggle", "Hide / show  (Ctrl+Alt+P)")
                 .separator()
