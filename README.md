@@ -30,6 +30,7 @@ together, swing, sing, squabble and hug it out, and they cheer you on while you 
   wants carrots, the bear goes fishing
 - **Focus mode:** they walk to the corner and sit quietly. Only permission prompts, meetings and
   health reminders reach you
+- **Deep thoughts:** now and then one stops to wonder about something only its kind would
 - **React:** pick one up, lift it high, drop it. A big fall ripples the whole screen. Plug the
   charger in and lightning strikes; pull it out and they run flat
 - **Ride together:** one starts pedalling, the other runs over and hops on

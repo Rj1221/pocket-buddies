@@ -190,6 +190,16 @@
   body[data-mood="eat"] .p-pacifier, body[data-mood="bamboo"] .p-pacifier { display: none !important; }
   body[data-topper="yes"] :is(.w-hat, .w-crown) { display: none; }
 
+  /* Wondering: a paw to the chin, a tilted head, eyes up and a cloud for a bubble. */
+  body[data-mood="think"] .head { transform-origin: 48px 64px; animation: wonder 2.4s steps(6) infinite alternate; }
+  body[data-mood="think"] .arm-r { transform: rotate(128deg); }
+  body[data-mood="think"] .gaze { transform: translate(1.5px, -2.2px); }
+  body[data-mood="think"] #say { border-radius: 50%; padding: 8px 14px; font-style: italic; }
+  body[data-mood="think"] #say::after { width: 9px; height: 9px; border: 2px solid #23232e; border-radius: 50%; transform: translate(-50%, 4px); }
+  body[data-mood="think"] .p-think { display: inline; }
+  .p-think circle { animation: blinkfx 1.2s steps(1) infinite; } .p-think circle:nth-of-type(2) { animation-delay: -.8s; } .p-think circle:nth-of-type(3) { animation-delay: -.4s; }
+  @keyframes wonder { from { transform: rotate(-7deg); } to { transform: rotate(8deg); } }
+
   .extra { display: none; }
   /* A shadow only while the feet are on the ground. */
   body:not(:is([data-mood="jump"], [data-mood="falling"], [data-mood="held"], [data-mood="scared"], [data-mood="balloon"], [data-mood="swing"])) .e-shadow { display: inline; }
@@ -621,6 +631,7 @@
 </g>
 
   <g class="p-gift"><path d="M70 50 C70 22 112 22 112 50 C105 44 98 44 91 50 C84 44 77 44 70 50 Z" fill="#ff7aa2" stroke="#a0385c" stroke-width="1.4"/><path d="M70 50 L82 74 M91 50 V74 M112 50 L100 74" stroke="#8a93a8" stroke-width="1" fill="none"/><rect x="78" y="74" width="26" height="22" rx="3" fill="#ffd23f" stroke="#b98300" stroke-width="1.6"/><path d="M91 74 V96 M78 83 H104" stroke="#ff5d5d" stroke-width="4"/></g>
+  <g class="prop p-think" fill="#fff" stroke="#23232e" stroke-width="1.4"><circle cx="82" cy="34" r="2.4"/><circle cx="89" cy="26" r="3.4"/><circle cx="96" cy="16" r="4.6"/></g>
   <g class="fx x-speed" stroke="#9fd8ff" stroke-width="3" stroke-linecap="round"><path d="M-20 42H-4M-22 60H-10M-18 76H-2"/></g>
   <g class="fx x-sleep" fill="#bcd4ff" font-size="16" font-weight="700"><text x="76" y="24">z</text><text x="86" y="10" font-size="21">Z</text></g>
   <g class="fx x-notes" fill="#ffd94a" font-size="22"><text x="-8" y="28">&#9834;</text><text x="86" y="18">&#9835;</text><text x="88" y="52" font-size="15">&#9834;</text></g>

@@ -310,6 +310,29 @@ fn crack_of(skin: &str) -> &'static str {
     }
 }
 
+/// Things a character wonders about. Short enough for a two line bubble.
+fn thoughts(skin: &str) -> [&'static str; 4] {
+    match skin {
+        "panda" => ["Is bamboo a salad?", "Black with white? Or...", "I could nap. Again.", "Who ate my bamboo? Me."],
+        "cat" => ["Did I push that already?", "Your keyboard looks warm", "Why do boxes call me?", "I meant to fall."],
+        "calico" => ["Am I lucky or just cute?", "Three colours, no plan", "Coins are very round.", "Wave at the bugs away?"],
+        "bunny" => ["Are carrots orange sticks?", "My ears heard something", "Hop now or hop later?", "Do clouds taste soft?"],
+        "shiba" => ["Who is a good dog? Me?", "That ball looked at me", "Walk? Did you say walk?", "I buried it... where?"],
+        "redpanda" => ["Am I a panda or a fox?", "Google me. I was first.", "Apples fear me.", "This tail needs a pillow"],
+        "fox" => ["I know a secret...", "Is that window watching?", "Clever plan. Forgot it.", "What did I say? Nothing."],
+        "bear" => ["Honey or nap? Both.", "Winter is a long weekend", "Am I big or are you far?", "Bears do not do Mondays"],
+        "koala" => ["...what was I thinking?", "Five more hours please", "Leaves again? Lovely.", "Hugging is my job."],
+        "boy" => ["Could I jump that window?", "One more level...", "Homework can wait.", "Am I the main character?"],
+        "girl" => ["New song idea!", "Which way is Friday?", "Glitter fixes things.", "I deserve a strawberry"],
+        "neutral" => ["Great light for a photo", "Pizza is a circle pie", "Did I save that file?", "Rename: final_v2_real"],
+        "pandakid" => ["Do pandas wear kid suits?", "Snack o'clock yet?", "I am half panda today", "Why is bedtime so early?"],
+        "bunnykid" => ["Can bubbles be pets?", "My hood has ears. Wow.", "Ice cream for lunch?", "I can almost whistle"],
+        "dragon" => ["Where is my treasure?", "Toast, anyone? I can.", "Flying beats stairs.", "Was I ever this small?"],
+        "dino" => ["Meteor? What meteor?", "Tiny arms, big dreams", "Stomp softly. Or not.", "Am I extinct? Rude."],
+        _ => ["Hmm...", "What if...", "I wonder...", "Never mind."],
+    }
+}
+
 // Speeds are in points per tick.
 const THROW_MIN: f64 = 14.0;
 const THROW_MAX: f64 = 60.0;
@@ -1255,6 +1278,23 @@ impl Brain {
         }
     }
 
+    /// One buddy stops to wonder about something.
+    fn ponder(&mut self) {
+        self.end_ride();
+        let index = self.roll(self.pet_count());
+        // Now and then it is about you.
+        let name = self.store.settings.user_name.clone();
+        let line = if !name.is_empty() && self.roll(6) == 0 {
+            format!("Does {name} ever blink?")
+        } else if self.last_minute >= 0 && self.last_minute / 60 >= 23 {
+            "Why are we still awake?".to_string()
+        } else {
+            thoughts(&self.store.settings.skins[index])[self.roll(4)].to_string()
+        };
+        self.pets[index].start("think", secs(6), &line);
+        self.pets[index].say_ticks = secs(6);
+    }
+
     fn hobby(&mut self) {
         for index in 0..self.pet_count() {
             let (act, say) = favourite(&self.store.settings.skins[index]).hobby;
@@ -1768,6 +1808,10 @@ impl Brain {
             }
             return;
         }
+        if name == "think" {
+            self.ponder();
+            return;
+        }
         // Lets a script drop one without waiting.
         if name == "gift" {
             self.drop_gift();
@@ -1939,7 +1983,7 @@ impl Brain {
             "dance", "sing", "stunt", "bike", "car", "swing", "skate", "balloon", "read", "run",
             "sit", "wave", "love", "climb", "chase", "roll", "bamboo", "nap", "guitar", "kite",
             "umbrella", "fish", "football", "yoga", "coffee", "bubbles", "cake", "special",
-            "special", "special", "snack", "snack", "hobby", "hobby", "hobby",
+            "special", "special", "snack", "snack", "hobby", "hobby", "hobby", "think", "think", "think", "think",
         ];
         const TOGETHER: &[&str] =
             &["fight", "hug", "highfive", "dance", "sing", "bike", "car", "swing"];
@@ -2616,6 +2660,19 @@ mod tests {
         drop_from(&mut brain, 200.0, 100.0);
         run(&mut brain, &world(vec![]), 100);
         assert!(brain.marks.iter().any(|mark| mark.0 == "crack_cat"), "a big drop cracks too");
+    }
+
+    #[test]
+    fn every_character_wonders_about_its_own_things() {
+        let first: std::collections::HashSet<&str> = SKINS.iter().map(|skin| thoughts(skin)[0]).collect();
+        assert_eq!(first.len(), SKINS.len());
+        for line in SKINS.iter().flat_map(|skin| thoughts(skin)) {
+            assert!(line.chars().count() <= 26, "too long for the bubble: {line}");
+        }
+        let mut brain = brain();
+        brain.trick("think", &world(vec![]));
+        let thinker = brain.pets.iter().find(|pet| pet.act == "think").expect("one is thinking");
+        assert!(!thinker.say.is_empty());
     }
 
     #[test]
