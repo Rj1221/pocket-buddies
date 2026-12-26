@@ -464,18 +464,29 @@ pub struct World {
 
 impl World {
     /// The world as seen from a point: the bounds of the screen it is on and the windows there.
-    fn around(&self, x: f64, y: f64) -> World {
+    /// A side that touches another screen is open by one buddy's width, so it can walk through.
+    fn around(&self, x: f64, y: f64, size: f64) -> World {
         let screen = nearest(&self.screens, x, y).map_or(
             Rect { left: self.left, top: self.top, width: self.right - self.left, height: self.floor - self.top },
             |index| self.screens[index],
         );
         let (right, floor) = (screen.left + screen.width, screen.top + screen.height);
+        // A side dock leaves a small gap between the usable areas of two screens.
+        let touches = |edge: f64, other_side: fn(&Rect) -> f64| {
+            self.screens.iter().any(|other| {
+                (other_side(other) - edge).abs() <= 100.0
+                    && other.top < floor
+                    && other.top + other.height > screen.top
+            })
+        };
+        let open_left = touches(screen.left, |other| other.left + other.width);
+        let open_right = touches(right, |other| other.left);
         let here = |window: &&Rect| {
             self.screens.len() < 2 || (window.left < right && window.left + window.width > screen.left)
         };
         World {
-            left: screen.left,
-            right,
+            left: if open_left { screen.left - size } else { screen.left },
+            right: if open_right { right + size } else { right },
             top: screen.top,
             floor,
             windows: self.windows.iter().filter(here).copied().collect(),
@@ -691,6 +702,11 @@ fn step(pet: &mut Pet, settings: &Settings, world: &World, flies: bool) -> bool 
         Some(window) => (window.top, window.left, window.left + window.width),
         None => (world.floor, world.left, world.right),
     };
+
+    // Feet below the floor means it walked on to a screen whose floor is higher: hop up to it.
+    if lift.is_none() && pet.fall_speed == 0.0 && pet.y > floor - size + 1.0 {
+        pet.fall_speed = -(2.0 * (pet.y + size - floor + 30.0).sqrt() + 1.0);
+    }
 
     if let Some(share) = lift {
         let height = (world.floor - size * (1.0 + share)).max(world.top);
@@ -1526,7 +1542,7 @@ impl Brain {
                 }
             }
         }
-        let world = world.around(self.pets[actor].x + size / 2.0, self.pets[actor].y + size / 2.0);
+        let world = world.around(self.pets[actor].x + size / 2.0, self.pets[actor].y + size / 2.0, size);
         let rightmost = (world.right - size).max(world.left);
         let gap = self.pets[friend].x - self.pets[actor].x;
         let toward = if gap >= 0.0 { 1.0 } else { -1.0 };
@@ -1588,7 +1604,7 @@ impl Brain {
 
     fn climbable(&self, index: usize, world: &World) -> Option<Rect> {
         let size = self.store.settings.size;
-        let world = world.around(self.pets[index].x + size / 2.0, self.pets[index].y + size / 2.0);
+        let world = world.around(self.pets[index].x + size / 2.0, self.pets[index].y + size / 2.0, size);
         let feet = self.pets[index].y + size;
         world.windows.iter().copied().find(|window| {
             window.top >= world.top + size * 1.5 && window.top < feet - 20.0 && window.width >= size
@@ -1877,7 +1893,7 @@ impl Brain {
             .filter(|(index, _)| !(riding && *index == 1))
             .filter_map(|(index, pet)| {
                 let half = settings.size / 2.0;
-                let world = &world.around(pet.x + half, pet.y + half);
+                let world = &world.around(pet.x + half, pet.y + half, settings.size);
                 if pet.flung && !pet.held {
                     let style = style(&settings.skins[index]);
                     if let Some((x, y)) = fly(pet, settings.size, world, style) {
@@ -2347,7 +2363,7 @@ mod tests {
         let mut both = world(vec![]);
         both.screens = vec![
             Rect { left: 0.0, top: 30.0, width: 1500.0, height: 870.0 },
-            Rect { left: 1500.0, top: 30.0, width: 1920.0, height: 870.0 },
+            Rect { left: 2000.0, top: 30.0, width: 1920.0, height: 870.0 },
         ];
         brain.pets[0].x = 300.0;
         brain.pets[1].x = 2500.0;
@@ -2355,6 +2371,24 @@ mod tests {
             brain.tick(&both);
             assert_eq!((brain.screen_of(0), brain.screen_of(1)), (0, 1), "tick {tick} {}", brain.pets[0].act);
         }
+    }
+
+    #[test]
+    fn a_buddy_walks_between_side_by_side_monitors() {
+        let mut brain = brain();
+        brain.store.settings.two_pets = false;
+        let mut both = world(vec![]);
+        // The second screen's floor is lower, as with a taller monitor.
+        both.screens = vec![
+            Rect { left: 0.0, top: 30.0, width: 1500.0, height: 870.0 },
+            Rect { left: 1500.0, top: 30.0, width: 1920.0, height: 970.0 },
+        ];
+        brain.pets[0].x = 1200.0;
+        brain.pets[0].direction = 1.0;
+        until(&mut brain, &both, |b| b.pets[0].x > 1700.0 && b.pets[0].y == 1000.0 - SIZE);
+
+        brain.pets[0].direction = -1.0;
+        until(&mut brain, &both, |b| b.pets[0].x < 1200.0 && b.pets[0].y == 900.0 - SIZE);
     }
 
     #[test]

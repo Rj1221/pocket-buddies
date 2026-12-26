@@ -45,7 +45,7 @@ The app is not code-signed yet, so your computer warns you the first time:
   damaged, run `xattr -dr com.apple.quarantine "/Applications/Pocket Buddies.app"` in Terminal.
 - **Windows:** on the blue SmartScreen window, choose **More info → Run anyway**.
 
-On macOS each buddy stays on the monitor you drop it on. On Windows they stay on the main monitor.
+On macOS buddies can walk, and be thrown, between side by side monitors. On Windows they stay on the main monitor.
 
 Windows support is new and has had far less testing than macOS. Please report problems.
 
