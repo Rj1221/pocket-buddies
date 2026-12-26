@@ -287,10 +287,33 @@ fn style(skin: &str) -> Style {
     }
 }
 
+/// The shape the screen breaks into when this character hits it, as fx.html names it.
+fn crack_of(skin: &str) -> &'static str {
+    match skin {
+        "dragon" => "crack_dragon",
+        "panda" => "crack_panda",
+        "cat" => "crack_cat",
+        "calico" => "crack_calico",
+        "bunny" => "crack_bunny",
+        "shiba" => "crack_shiba",
+        "redpanda" => "crack_redpanda",
+        "fox" => "crack_fox",
+        "bear" => "crack_bear",
+        "koala" => "crack_koala",
+        "boy" => "crack_boy",
+        "girl" => "crack_girl",
+        "neutral" => "crack_neutral",
+        "pandakid" => "crack_pandakid",
+        "bunnykid" => "crack_bunnykid",
+        "dino" => "crack_dino",
+        _ => "crack_custom",
+    }
+}
+
 // Speeds are in points per tick.
 const THROW_MIN: f64 = 14.0;
 const THROW_MAX: f64 = 60.0;
-const CRACK_SPEED: f64 = 25.0;
+const CRACK_SPEED: f64 = 20.0;
 const CLING_TICKS: u32 = secs(3);
 
 fn default_reaction(event: &str) -> Option<(&'static str, u32, &'static str)> {
@@ -2016,11 +2039,15 @@ impl Brain {
                 if pet.flung && !pet.held {
                     let style = style(&settings.skins[index]);
                     if let Some((x, y)) = fly(pet, settings.size, world, style) {
-                        marks.push(("crack", x, y));
+                        marks.push((crack_of(&settings.skins[index]), x, y));
                     }
                     return None;
                 }
-                step(pet, settings, world, settings.skins[index] == "dragon").then_some(index)
+                let hard = step(pet, settings, world, settings.skins[index] == "dragon");
+                if hard {
+                    marks.push((crack_of(&settings.skins[index]), pet.x + half, pet.y + settings.size));
+                }
+                hard.then_some(index)
             })
             .collect();
 
@@ -2304,7 +2331,7 @@ mod tests {
         run(&mut brain, &world, secs(2));
         assert_eq!((brain.pets[0].x, brain.pets[0].y), held_at);
         until(&mut brain, &world, |b| !b.pets[0].flung);
-        assert_eq!(brain.marks.iter().filter(|mark| mark.0 == "crack").count(), 1);
+        assert_eq!(brain.marks.iter().filter(|mark| mark.0 == "crack_koala").count(), 1);
     }
 
     #[test]
@@ -2574,6 +2601,21 @@ mod tests {
         brain.toggle_calm();
         brain.tick(&world);
         assert_eq!(brain.pets[0].act, "walk");
+    }
+
+    #[test]
+    fn every_character_cracks_the_screen_its_own_way() {
+        let shapes: std::collections::HashSet<&str> = SKINS.iter().map(|skin| crack_of(skin)).collect();
+        assert_eq!(shapes.len(), SKINS.len());
+        let page = include_str!("../../src/fx.html");
+        for shape in shapes.iter().copied().chain([crack_of("custom:me")]) {
+            assert!(page.contains(&format!("{shape}:")), "fx.html cannot draw {shape}");
+        }
+        let mut brain = brain();
+        brain.store.settings.skins[0] = "cat".into();
+        drop_from(&mut brain, 200.0, 100.0);
+        run(&mut brain, &world(vec![]), 100);
+        assert!(brain.marks.iter().any(|mark| mark.0 == "crack_cat"), "a big drop cracks too");
     }
 
     #[test]

@@ -15,7 +15,7 @@ together, swing, sing, squabble and hug it out, and they cheer you on while you 
 - **Battle:** pick it in the dashboard. They take turns hitting until one runs out of hearts.
   Click your favourite to cheer it on, and its next hit is its signature move
 - **Throw:** let go of one while still moving and it flies. Each character flies its own way (the
-  dragon glides, the koala hugs the wall, the bear cracks the screen)
+  dragon glides, the koala hugs the wall), and each breaks the screen in its own shape on impact
 - **Mischief:** every character leaves its own mess on your screen, from cake splats to paw prints.
   It fades in a few seconds, and Ctrl+Alt+P clears it at once
 - **Gifts:** a box parachutes in up to twice a day. Open it to fill a 40 item album, some of them

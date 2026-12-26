@@ -12,6 +12,8 @@
   /* Marks sit still and fade at the end, so they cost next to nothing to show. */
   #marks > svg { position: fixed; inset: 0; width: 100%; height: 100%; animation: linger 4s steps(20) forwards; }
   @keyframes linger { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+  #marks > svg.hit { animation: jolt .35s steps(5), linger 4s steps(20) forwards; }
+  @keyframes jolt { 0% { transform: translate(14px, -9px); } 33% { transform: translate(-12px, 7px); } 66% { transform: translate(6px, -4px); } 100% { transform: none; } }
   .snow { animation: snowfall 4s linear forwards; }
   @keyframes snowfall { from { transform: translateY(-120px); } to { transform: translateY(180px); } }
   .burst { transform-box: fill-box; transform-origin: center; animation: burst 1.3s steps(12) 3 backwards; }
@@ -172,26 +174,130 @@
     }),
   };
 
-  // Lines bursting out from where a thrown buddy hit.
-  function crack(x, y) {
-    return some(9, (i) => {
-      let angle = i * Math.PI * 2 / 9 + between(-0.2, 0.2);
-      let [px, py] = [x, y];
-      let path = `M${px} ${py}`;
-      for (let step = 0; step < 4; step += 1) {
-        angle += between(-0.45, 0.45);
-        px += Math.cos(angle) * between(25, 60);
-        py += Math.sin(angle) * between(25, 60);
-        path += ` L${px} ${py}`;
+  // Every character breaks the screen in its own shape.
+  const stroke = (d, colour, width, more = '') =>
+    `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`;
+  const glass = (d, colour = '#fff', width = 3) => stroke(d, '#000', width + 4, 'opacity=".5"') + stroke(d, colour, width);
+  const word = (text, x, y, colour, size = 56) =>
+    `<text x="${x}" y="${y}" font-size="${size}" font-weight="900" font-style="italic" text-anchor="middle" fill="${colour}" stroke="#1c1426" stroke-width="10" paint-order="stroke" transform="rotate(${between(-12, 12)} ${x} ${y})">${text}</text>`;
+  const at = (x, y, angle, far) => `${x + Math.cos(angle) * far} ${y + Math.sin(angle) * far}`;
+  // A jagged ray from a point.
+  const ray = (x, y, angle, long, wobble = 0.35, steps = 4) => {
+    let path = `M${x} ${y}`;
+    let [px, py, turn] = [x, y, angle];
+    for (let step = 0; step < steps; step += 1) {
+      turn += between(-wobble, wobble);
+      px += Math.cos(turn) * long / steps;
+      py += Math.sin(turn) * long / steps;
+      path += ` L${px} ${py}`;
+    }
+    return path;
+  };
+  const burst = (x, y, count, draw) => some(count, (i) => draw(i * Math.PI * 2 / count + between(-0.15, 0.15), i));
+
+  const CRACKS = {
+    crack_dragon: (x, y) => blob(x, y, 70, '#ff5a1f', 0.45) + blob(x, y, 40, '#ffb02e', 0.8)
+      + burst(x, y, 11, (a) => { const d = ray(x, y, a, between(120, 260)); return stroke(d, '#1a0d08', 14) + stroke(d, '#ff6a1f', 7) + stroke(d, '#ffe27a', 2.5); })
+      + some(16, () => blob(x + between(-190, 190), y + between(-190, 190), between(3, 9), '#ff8c2f'))
+      + word('ROAAR!', x, y - 150, '#ff8c2f'),
+    crack_panda: (x, y) => burst(x, y, 10, (a) => {
+      const long = between(110, 220);
+      return `<g transform="translate(${x} ${y}) rotate(${a * 180 / Math.PI})"><rect x="24" y="-9" width="${long}" height="18" rx="4" fill="#86d35f" stroke="#2f6b2a" stroke-width="3"/>`
+        + stroke(`M${24 + long * 0.35} -12 v24 M${24 + long * 0.7} -12 v24`, '#2f6b2a', 5) + '</g>';
+    }) + blob(x, y, 30, '#fff') + blob(x - 18, y - 6, 11, '#222') + blob(x + 18, y - 6, 11, '#222') + word('BAMBOOM!', x, y - 190, '#86d35f'),
+    crack_cat: (x, y) => some(2, (set) => some(4, (i) => {
+      const dx = (i - 1.5) * 46 + (set ? 60 : -60);
+      const dir = set ? -1 : 1;
+      const d = `M${x + dx - 110 * dir} ${y - 150} Q${x + dx + 30 * dir} ${y - 20} ${x + dx + 90 * dir} ${y + 150}`;
+      return stroke(d, '#3a0d12', 15, 'opacity=".75"') + stroke(d, '#ff6b6b', 7) + stroke(d, '#fff', 2);
+    })) + word('SCRRATCH!', x, y - 185, '#ffb45c'),
+    crack_calico: (x, y) => some(4, (ring) => some(3, (i) => {
+      const from = i * 2.1 + ring * 0.7;
+      const far = 40 + ring * 44;
+      return glass(`M${at(x, y, from, far)} A${far} ${far} 0 0 1 ${at(x, y, from + 1.5, far)}`, '#ffd23f', 4);
+    })) + burst(x, y, 12, (a) => { const far = between(150, 240); return `<circle cx="${x + Math.cos(a) * far}" cy="${y + Math.sin(a) * far}" r="15" fill="#ffd23f" stroke="#b98300" stroke-width="4"/>`; })
+      + word('KA-CHING!', x, y + 14, '#ffd23f', 46),
+    crack_bunny: (x, y) => {
+      const heart = (k) => `M${x} ${y + 60 * k} C${x - 110 * k} ${y - 10 * k} ${x - 60 * k} ${y - 90 * k} ${x} ${y - 40 * k} C${x + 60 * k} ${y - 90 * k} ${x + 110 * k} ${y - 10 * k} ${x} ${y + 60 * k} Z`;
+      return glass(heart(1), '#ff8fbb', 5) + glass(heart(1.8), '#fff', 3) + burst(x, y, 9, (a) => glass(ray(x + Math.cos(a) * 110, y + Math.sin(a) * 100, a, 110)))
+        + word('BOING!', x, y - 165, '#ff8fbb');
+    },
+    crack_shiba: (x, y) => `<g fill="#2b170a" opacity=".82"><ellipse cx="${x}" cy="${y + 34}" rx="72" ry="60"/>`
+      + [[-92, -42], [-34, -90], [34, -90], [92, -42]].map(([dx, dy]) => `<ellipse cx="${x + dx}" cy="${y + dy}" rx="28" ry="34"/>`).join('') + '</g>'
+      + burst(x, y + 10, 10, (a) => glass(ray(x + Math.cos(a) * 125, y + Math.sin(a) * 115, a, between(70, 130)), '#d9a066'))
+      + word('WOOF!', x, y + 160, '#eda35a'),
+    crack_redpanda: (x, y) => {
+      const spokes = Array.from({ length: 11 }, (_, i) => i * Math.PI * 2 / 11 + between(-0.12, 0.12));
+      return spokes.map((a) => glass(`M${x} ${y} L${at(x, y, a, 240)}`, '#fff', 2.5)).join('')
+        + [45, 95, 150, 215].map((far) => glass(spokes.map((a, i) => `${i ? 'L' : 'M'}${at(x, y, a, far * between(0.9, 1.1))}`).join(' ') + ' Z', '#ffd9c2', 2)).join('')
+        + word('EEP!', x, y - 10, '#e8774a');
+    },
+    crack_fox: (x, y) => some(5, (i) => {
+      const d = ray(x, y, Math.PI * (0.1 + i * 0.2), between(220, 340), 0.8, 7);
+      const fork = ray(x, y, Math.PI * (0.2 + i * 0.2) - 0.5, between(90, 160), 0.9, 4);
+      return stroke(d, '#1d6fd1', 15, 'opacity=".55"') + stroke(d, '#7fd0ff', 7) + stroke(d, '#fff', 2.5) + stroke(fork, '#7fd0ff', 4);
+    }) + blob(x, y, 46, '#7fd0ff', 0.55) + blob(x, y, 20, '#fff') + word('ZZAP!', x, y - 80, '#7fd0ff'),
+    // The bear is heavy: one fissure right across the screen.
+    crack_bear: (x, y) => {
+      const wide = innerWidth;
+      const top = [];
+      const bottom = [];
+      for (let px = 0; px <= wide; px += 70) {
+        const middle = y + between(-42, 42);
+        const gap = 6 + 36 * Math.max(0, 1 - Math.abs(px - x) / (wide * 0.6));
+        top.push(`${px} ${middle - gap}`);
+        bottom.unshift(`${px} ${middle + gap}`);
       }
-      return `<path d="${path}" fill="none" stroke="#000" stroke-width="5" opacity=".45"/><path d="${path}" fill="none" stroke="#fff" stroke-width="2"/>`;
-    });
-  }
+      return `<path d="M${top.join(' L')} L${bottom.join(' L')} Z" fill="#140b06" stroke="#f0d7b8" stroke-width="4" stroke-linejoin="round"/>`
+        + some(7, () => glass(ray(between(x - 320, x + 320), y, between(0, Math.PI * 2), between(60, 170))))
+        + some(12, () => blob(x + between(-260, 260), y + between(-130, -50), between(7, 18), '#7a5232'))
+        + word('THOOOM!', x, y - 165, '#d9a066', 78);
+    },
+    crack_koala: (x, y) => some(6, (i) => {
+      let d = `M${x} ${y}`;
+      for (let t = 1; t <= 24; t += 1) {
+        const a = i * Math.PI / 3 + t * 0.19;
+        d += ` L${at(x, y, a, t * 9)}`;
+      }
+      return stroke(d, '#274d22', 11, 'opacity=".75"') + stroke(d, '#a8e07a', 4) + emoji('🌿', x + Math.cos(i * Math.PI / 3 + 4.56) * 220, y + Math.sin(i * Math.PI / 3 + 4.56) * 220, 44, i * 60);
+    }) + word('mmm... crack', x, y + 14, '#a8e07a', 40),
+    crack_boy: (x, y) => {
+      const star = (outer, inner) => Array.from({ length: 24 }, (_, i) => `${i ? 'L' : 'M'}${at(x, y, i * Math.PI / 12, i % 2 ? inner : outer * between(0.85, 1.15))}`).join(' ') + ' Z';
+      return `<path d="${star(190, 110)}" fill="#ffd23f" stroke="#1c1426" stroke-width="7" stroke-linejoin="round"/><path d="${star(130, 80)}" fill="#ff5d5d"/>`
+        + burst(x, y, 8, (a) => glass(ray(x + Math.cos(a) * 190, y + Math.sin(a) * 190, a, 100))) + word('BOOM!', x, y + 24, '#fff', 78);
+    },
+    crack_girl: (x, y) => burst(x, y, 13, (a, i) => {
+      const colour = ['#ff9fd0', '#c9a2ff', '#9fe0ff', '#fff3a8'][i % 4];
+      return `<path d="M${at(x, y, a - 0.22, between(30, 60))} L${at(x, y, a, between(150, 270))} L${at(x, y, a + 0.22, between(40, 90))} Z" fill="${colour}" fill-opacity=".55" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>`;
+    }) + some(14, () => emoji('✨', x + between(-260, 260), y + between(-220, 220), between(24, 48))) + word('SHIINE!', x, y + 14, '#ff7aa2'),
+    // A broken camera lens.
+    crack_neutral: (x, y) => [50, 105, 165].map((far) => glass(`M${x - far} ${y} a${far} ${far} 0 1 0 ${far * 2} 0 a${far} ${far} 0 1 0 ${-far * 2} 0`)).join('')
+      + burst(x, y, 6, (a) => glass(`M${at(x, y, a, 50)} L${at(x, y, a + 1.25, 165)}`))
+      + burst(x, y, 5, (a) => glass(ray(x + Math.cos(a) * 165, y + Math.sin(a) * 165, a, 90))) + word('CLICK!', x, y - 190, '#8fd3ff'),
+    crack_pandakid: (x, y) => {
+      let d = `M${x} ${y}`;
+      for (let t = 1; t <= 90; t += 1) d += ` L${at(x, y, t * 0.3, t * 2.3 + between(-4, 4))}`;
+      return glass(d, '#ff7aa2', 7) + stroke(d, '#fff', 2, 'stroke-dasharray="18 18"') + glass(`M${x + 120} ${y + 150} L${x + 210} ${y + 270}`, '#fff', 9)
+        + word('LOLLY!', x, y - 225, '#ff7aa2');
+    },
+    crack_bunnykid: (x, y) => some(9, (i) => {
+      const [cx, cy] = i ? [x + between(-240, 240), y + between(-180, 180)] : [x, y];
+      const r = i ? between(20, 52) : 90;
+      return blob(cx, cy, r, '#ff9fc4', 0.3) + glass(`M${cx - r} ${cy} a${r} ${r} 0 1 0 ${r * 2} 0 a${r} ${r} 0 1 0 ${-r * 2} 0`, '#ffd4e8', 2.5)
+        + burst(cx, cy, 7, (a) => stroke(`M${at(cx, cy, a, r + 10)} L${at(cx, cy, a, r + 28)}`, '#ff5d8f', 5));
+    }) + word('POP!', x, y + 20, '#ff5d8f', 70),
+    crack_dino: (x, y) => `<g fill="#14240d" opacity=".85"><ellipse cx="${x}" cy="${y + 60}" rx="86" ry="72"/>`
+      + `<path d="M${x - 84} ${y + 30} L${x - 150} ${y - 120} L${x - 30} ${y - 6} Z M${x - 40} ${y - 4} L${x} ${y - 180} L${x + 40} ${y - 4} Z M${x + 30} ${y - 6} L${x + 150} ${y - 120} L${x + 84} ${y + 30} Z"/></g>`
+      + burst(x, y + 40, 12, (a) => glass(ray(x + Math.cos(a) * 110, y + 40 + Math.sin(a) * 100, a, between(90, 190)), '#c6ee7a'))
+      + word('STOMP!!', x, y + 200, '#8fcf4a', 70),
+    crack_custom: (x, y) => burst(x, y, 9, (a) => glass(ray(x, y, a, between(100, 240), 0.45))),
+  };
 
   // The width and height are passed in: the window may still be resizing to another monitor.
   function mark(kind, x, y, w = innerWidth, h = innerHeight) {
-    const art = kind === 'crack' ? crack(x, y) : MARKS[kind](w, h);
-    marks.insertAdjacentHTML('beforeend', `<svg>${art}</svg>`);
+    const hit = kind in CRACKS;
+    const art = hit ? CRACKS[kind](x, y) : MARKS[kind](w, h);
+    marks.insertAdjacentHTML('beforeend', `<svg${hit ? ' class="hit"' : ''}>${art}</svg>`);
     // A few at most, however fast the button is pressed.
     while (marks.children.length > 3) marks.firstChild.remove();
   }
