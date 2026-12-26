@@ -184,6 +184,9 @@
   .p-legend path { transform-box: fill-box; transform-origin: center; animation: twinkle 1.4s steps(6) infinite; }
   .p-legend path:nth-of-type(2) { animation-delay: -.5s; } .p-legend path:nth-of-type(3) { animation-delay: -.9s; }
 
+  /* A found item takes the place of the hat or crown. */
+  body[data-topper="yes"] :is(.w-hat, .w-crown) { display: none; }
+
   .extra { display: none; }
   /* A shadow only while the feet are on the ground. */
   body:not(:is([data-mood="jump"], [data-mood="falling"], [data-mood="held"], [data-mood="scared"], [data-mood="balloon"], [data-mood="swing"])) .e-shadow { display: inline; }
@@ -585,6 +588,7 @@
     buddy.dataset.skin = SKINS.includes(state.skin) ? state.skin : 'neutral';
     passenger.dataset.skin = SKINS.includes(state.rider) ? state.rider : 'neutral';
     data.stage = state.stage || '';
+    data.topper = state.topper ? 'yes' : 'no';
     data.gift = state.gift ? 'yes' : 'no';
     for (const spot of document.querySelectorAll('.topper')) spot.textContent = state.topper || '';
     say.textContent = state.say;

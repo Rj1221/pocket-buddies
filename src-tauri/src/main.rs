@@ -535,7 +535,7 @@ fn animate(app: AppHandle) {
                     "skin": settings.skins[index], "rider": rider,
                     "sound": settings.sound && index == 0 && !shared.brain.focusing(), "gaze": gaze,
                     "gift": index == 0 && shared.brain.store.gift_waiting,
-                    "topper": shared.brain.costume().unwrap_or(&shared.brain.store.topper),
+                    "topper": shared.brain.topper(),
                     "stage": shared.brain.stage(),
                 })
                 .to_string();

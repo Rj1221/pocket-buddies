@@ -150,12 +150,12 @@
     <h2>Settings</h2>
     <div class="card">
       <label>Your name <input type="text" id="user_name" maxlength="24"></label>
-      <label>Your birthday <input type="text" id="birthday" maxlength="5" placeholder="MM-DD"></label>
+      <div class="field">Your birthday <span>day <input type="number" id="birth-day" min="1" max="31"> month <input type="number" id="birth-month" min="1" max="12"></span></div>
       <div class="field">What do you do? <div class="chips" id="role"></div></div>
       <label>Buddies entertain themselves <input type="checkbox" id="entertain"></label>
       <div class="field">How often <div class="chips" id="pace"></div></div>
       <label>Sound <input type="checkbox" id="sound"></label>
-      <label>Screen ripple on a big fall <input type="checkbox" id="refresh_effect"></label>
+      <label>Screen effects (ripple, cracks, mischief, festivals) <input type="checkbox" id="refresh_effect"></label>
       <label>Fall height that counts as big <input type="range" id="big_drop" min="150" max="700" step="50"></label>
     </div>
     <small>Pocket Buddies reads app window names and positions, how long you have been idle, and the battery level. Nothing leaves your computer.</small>
@@ -333,7 +333,7 @@
     for (const id of NUMBERS) $(id).value = settings[id];
     for (const id of CHECKS) $(id).checked = settings[id];
     $('user_name').value = settings.user_name;
-    $('birthday').value = settings.birthday;
+    [$('birth-month').value, $('birth-day').value] = settings.birthday ? settings.birthday.split('-').map(Number) : ['', ''];
     $('w-name').value = settings.user_name;
     const buttons = (id, names) => $(id).replaceChildren(...names.map((name) => {
       const button = element('button', pretty(name), () => invoke('action', { name }));
@@ -371,7 +371,12 @@
   for (const id of CHECKS) $(id).onchange = () => { settings[id] = $(id).checked; saveSettings(); };
   $('pace').onchange = () => { settings.pace = $('pace').value; saveSettings(); };
   $('user_name').onchange = () => { settings.user_name = $('user_name').value.trim(); saveSettings(); drawStatus(); };
-  $('birthday').onchange = () => { settings.birthday = $('birthday').value.trim(); saveSettings(); };
+  const saveBirthday = () => {
+    const [month, day] = ['birth-month', 'birth-day'].map((id) => $(id).value);
+    settings.birthday = month && day ? `${month.padStart(2, '0')}-${day.padStart(2, '0')}` : '';
+    saveSettings();
+  };
+  $('birth-month').onchange = $('birth-day').onchange = saveBirthday;
   $('role').onchange = async () => { settings.role = $('role').value; await saveSettings(); load(); };
   for (const index of [0, 1]) {
     $(`skin-${index}`).onchange = () => { settings.skins[index] = $(`skin-${index}`).value; saveSettings(); drawPreviews(); };

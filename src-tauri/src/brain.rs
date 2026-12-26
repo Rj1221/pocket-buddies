@@ -959,6 +959,14 @@ impl Brain {
         festival(self.today, &self.store.settings.birthday).map(|(_, _, worn)| worn)
     }
 
+    /// What is on their heads. Something the user chose wins over the festival costume.
+    pub fn topper(&self) -> &str {
+        match self.store.topper.as_str() {
+            "" => self.costume().unwrap_or(""),
+            chosen => chosen,
+        }
+    }
+
     fn celebrate(&mut self, mark: &'static str, say: &str) {
         self.since_show = 0;
         self.say_all("cheer", secs(8), say);
@@ -2122,7 +2130,9 @@ mod tests {
         brain.set_clock(1, 12 * 60);
         brain.set_clock(1, 12 * 60 + 1);
         assert_eq!(brain.marks, [("fireworks", 0.0, 0.0)]);
-        assert_eq!(brain.costume(), Some("🪔"));
+        assert_eq!(brain.topper(), "🪔");
+        brain.store.topper = "🐸".into();
+        assert_eq!(brain.topper(), "🐸");
 
         brain.marks.clear();
         brain.say_all("walk", 0, "");
