@@ -208,6 +208,47 @@ fn hearts(left: u8) -> String {
     "♥".repeat(left.into()) + &"♡".repeat((HEARTS - left).into())
 }
 
+/// What a character loves to eat and to do.
+#[derive(Clone, Copy)]
+struct Favourite {
+    food: &'static str,
+    /// The act that shows it eating.
+    eating: &'static str,
+    yum: &'static str,
+    craving: &'static str,
+    /// (act, what is said)
+    hobby: (&'static str, &'static str),
+}
+
+fn favourite(skin: &str) -> Favourite {
+    let f = |food, yum, craving, hobby| Favourite { food, eating: "eat", yum, craving, hobby };
+    match skin {
+        // The panda has a drawn bamboo stalk to chew.
+        "panda" => Favourite { eating: "bamboo", ..f("🎋", "Bamboo! I love bamboo!", "I want bamboo...", ("roll", "Roly poly time")) },
+        "boy" => f("🍔", "Burger! Yes!", "Burger, please...", ("skate", "Watch this trick")),
+        "girl" => f("🍓", "Strawberries!", "Any strawberries?", ("sing", "")),
+        "neutral" => f("🍕", "Pizza time!", "Pizza... please", ("guitar", "A new song")),
+        "cat" => f("🐟", "Fishy! Purr", "Meow... fish?", ("nap", "Cat nap")),
+        "calico" => f("🍣", "Sushi, lucky me", "Sushi would be lucky", ("wave", "Come, good luck!")),
+        "bunny" => f("🥕", "Crunchy carrot!", "I smell no carrots", ("stunt", "Hop hop flip!")),
+        "shiba" => f("🦴", "A bone! Woof!", "Bone? Bone!", ("football", "Ball! Ball!")),
+        "redpanda" => f("🍎", "Sweet apple!", "An apple, maybe?", ("yoga", "Stretch tall")),
+        "fox" => f("🍇", "Juicy grapes", "Grapes, anyone?", ("kite", "Catch the wind")),
+        "bear" => f("🍯", "Honey! All mine", "Honey... honey...", ("fish", "Gone fishing")),
+        "koala" => f("🌿", "Fresh leaves, yum", "Leaves, please", ("sit", "Just chilling")),
+        "pandakid" => f("🍡", "Dango! Yay!", "Snack time?", ("car", "Beep beep")),
+        "bunnykid" => f("🍦", "Ice cream!", "Ice cream? Please?", ("bubbles", "Look, bubbles!")),
+        "dragon" => f("🌶️", "Spicy! Hot hot!", "Something spicy...", ("balloon", "Up I go")),
+        "dino" => f("🍖", "Big meaty bite!", "Dino is hungry!", ("dance", "Dino dance")),
+        _ => f("🍙", "Yum!", "I'm hungry", ("dance", "")),
+    }
+}
+
+/// The food the page draws for this character.
+pub fn snack(skin: &str) -> &'static str {
+    favourite(skin).food
+}
+
 /// How a character flies when thrown, and the mess it leaves on the screen.
 #[derive(Clone, Copy)]
 struct Style {
@@ -1037,6 +1078,9 @@ impl Brain {
             act = ACTS.iter().find(|known| **known == rule.act).copied().unwrap_or(act);
             say = &rule.say;
         }
+        if event == "hungry" && rule.is_none() {
+            say = favourite(&self.store.settings.skins[0]).craving;
+        }
         if matches!(event, "done" | "commit" | "pass") {
             self.store.xp += 5;
         }
@@ -1169,10 +1213,23 @@ impl Brain {
         self.store.hunger = self.store.hunger.saturating_sub(40);
         self.store.xp += 10;
         self.store.counts.feeds += 1;
-        for index in 0..self.pet_count() {
-            self.pets[index].start("eat", secs(4), if index == 0 { "Yum!" } else { "" });
-        }
+        self.eat();
         self.reward_missions();
+    }
+
+    /// Each buddy eats its own favourite and says so.
+    fn eat(&mut self) {
+        for index in 0..self.pet_count() {
+            let loved = favourite(&self.store.settings.skins[index]);
+            self.pets[index].start(loved.eating, secs(4), loved.yum);
+        }
+    }
+
+    fn hobby(&mut self) {
+        for index in 0..self.pet_count() {
+            let (act, say) = favourite(&self.store.settings.skins[index]).hobby;
+            self.pets[index].start(act, secs(6), say);
+        }
     }
 
     pub fn drank_water(&mut self) {
@@ -1672,6 +1729,15 @@ impl Brain {
             self.celebrate(mark, "Party!");
             return;
         }
+        if name == "snack" || name == "hobby" {
+            self.end_ride();
+            if name == "snack" {
+                self.eat();
+            } else {
+                self.hobby();
+            }
+            return;
+        }
         // Lets a script drop one without waiting.
         if name == "gift" {
             self.drop_gift();
@@ -1798,7 +1864,7 @@ impl Brain {
             "dance", "sing", "stunt", "bike", "car", "swing", "skate", "balloon", "read", "run",
             "sit", "wave", "love", "climb", "chase", "roll", "bamboo", "nap", "guitar", "kite",
             "umbrella", "fish", "football", "yoga", "coffee", "bubbles", "cake", "special",
-            "special", "special",
+            "special", "special", "snack", "snack", "hobby", "hobby", "hobby",
         ];
         const TOGETHER: &[&str] =
             &["fight", "hug", "highfive", "dance", "sing", "bike", "car", "swing"];
@@ -2407,6 +2473,23 @@ mod tests {
         until(&mut brain, &both, |b| !b.pets[0].flung);
         assert!(brain.pets[0].x > 1500.0, "x={}", brain.pets[0].x);
         assert_eq!(brain.pets[0].y, 1000.0 - SIZE);
+    }
+
+    #[test]
+    fn every_character_has_its_own_favourites() {
+        let foods: std::collections::HashSet<&str> = SKINS.iter().map(|skin| snack(skin)).collect();
+        assert_eq!(foods.len(), SKINS.len());
+        for skin in SKINS {
+            assert!(ACTS.contains(&favourite(skin).hobby.0), "{skin}");
+            assert!(ACTS.contains(&favourite(skin).eating), "{skin}");
+        }
+        let mut brain = brain();
+        brain.store.settings.skins = ["panda".into(), "bunny".into()];
+        brain.feed();
+        assert_eq!((brain.pets[0].act, brain.pets[0].say.as_str()), ("bamboo", "Bamboo! I love bamboo!"));
+        assert_eq!((brain.pets[1].act, brain.pets[1].say.as_str()), ("eat", "Crunchy carrot!"));
+        brain.trick("hobby", &world(vec![]));
+        assert_eq!((brain.pets[0].act, brain.pets[1].act), ("roll", "stunt"));
     }
 
     #[test]

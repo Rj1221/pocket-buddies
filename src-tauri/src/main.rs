@@ -6,7 +6,7 @@ mod platform;
 
 use base64::Engine;
 use brain::{
-    look, nearest, Brain, Rect, Settings, Store, Todo, World, ACTS, DUOS, EVENTS, ITEMS, ROLES, SKINS, TICK_MS,
+    look, nearest, snack, Brain, Rect, Settings, Store, Todo, World, ACTS, DUOS, EVENTS, ITEMS, ROLES, SKINS, TICK_MS,
 };
 use chrono::{Datelike, Timelike};
 use serde_json::{json, Value};
@@ -616,6 +616,7 @@ fn animate(app: AppHandle) {
                     "gift": index == 0 && shared.brain.store.gift_waiting,
                     "topper": shared.brain.topper(),
                     "stage": shared.brain.stage(),
+                    "food": snack(&settings.skins[index]),
                 })
                 .to_string();
                 // Only the pet itself catches the mouse; the space around it lets clicks through.

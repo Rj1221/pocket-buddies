@@ -26,6 +26,8 @@ together, swing, sing, squabble and hug it out, and they cheer you on while you 
 - **Quiet when asked:** hide them a few times just after they start something and they keep to
   themselves for the day
 - **Tic-tac-toe:** play your buddy from the dashboard. It can be beaten
+- **Favourites:** every character has its own food and pastime. The panda loves bamboo, the bunny
+  wants carrots, the bear goes fishing
 - **React:** pick one up, lift it high, drop it. A big fall ripples the whole screen. Plug the
   charger in and lightning strikes; pull it out and they run flat
 - **Ride together:** one starts pedalling, the other runs over and hops on
