@@ -255,8 +255,8 @@
       return stroke(d, '#1d6fd1', 15, 'opacity=".55"') + stroke(d, '#7fd0ff', 7) + stroke(d, '#fff', 2.5) + stroke(fork, '#7fd0ff', 4);
     }) + blob(x, y, 46, '#7fd0ff', 0.55) + blob(x, y, 20, '#fff') + word('ZZAP!', x, y - 80, '#7fd0ff'),
     // The bear is heavy: one fissure right across the screen.
-    crack_bear: (x, y) => {
-      const wide = innerWidth;
+    crack_bear: (x, y, w) => {
+      const wide = w;
       const top = [];
       const bottom = [];
       for (let px = 0; px <= wide; px += 70) {
@@ -325,7 +325,7 @@
   // The width and height are passed in: the window may still be resizing to another monitor.
   function mark(kind, x, y, w = innerWidth, h = innerHeight) {
     const hit = kind in CRACKS;
-    const art = hit ? CRACKS[kind](x, y) : MARKS[kind](w, h);
+    const art = hit ? CRACKS[kind](x, y, w) : MARKS[kind](w, h);
     marks.insertAdjacentHTML('beforeend', `<svg${hit ? ' class="hit"' : ''}>${art}</svg>`);
     // A few at most, however fast the button is pressed.
     while (marks.children.length > 3) marks.firstChild.remove();

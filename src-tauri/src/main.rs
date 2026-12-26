@@ -414,6 +414,12 @@ fn screen_effect(
     let _ = overlay.show();
     let end = Instant::now() + lasts;
     *until = Some(until.map_or(end, |current| current.max(end)));
+    eprintln!(
+        "effect window visible={:?} at={:?} size={:?}",
+        overlay.is_visible().ok(),
+        overlay.outer_position().ok(),
+        overlay.outer_size().ok()
+    );
 }
 
 fn hide_effects(app: &AppHandle) {
@@ -588,7 +594,7 @@ fn animate(app: AppHandle) {
                     let (area, x, y) = on_screen(x, y);
                     let (w, h) = (area.width, area.height);
                     let (script, lasts) = if kind == "party" {
-                        ("party()".to_string(), Duration::from_secs(17))
+                        ("party()".to_string(), Duration::from_secs(40))
                     } else {
                         (format!("mark(\"{kind}\",{x:.0},{y:.0},{w:.0},{h:.0})"), Duration::from_secs(4))
                     };

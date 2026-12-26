@@ -1139,15 +1139,15 @@ impl Brain {
             act = ACTS.iter().find(|known| **known == rule.act).copied().unwrap_or(act);
             say = &rule.say;
         }
-        // Only a permission prompt and health reminders get through to a focusing buddy.
-        if self.focusing() && !matches!(event, "permission" | "focus" | "water" | "break") {
-            return;
-        }
         if event == "hungry" && rule.is_none() {
             say = favourite(&self.store.settings.skins[0]).craving;
         }
         if matches!(event, "done" | "commit" | "pass") {
             self.store.xp += 5;
+        }
+        // Only a permission prompt and health reminders get through to a focusing buddy.
+        if self.focusing() && !matches!(event, "permission" | "focus" | "water" | "break") {
+            return;
         }
         match event {
             "plugged" => self.strike = Some(true),
@@ -1298,7 +1298,7 @@ impl Brain {
         let name = self.store.settings.user_name.clone();
         let line = if !name.is_empty() && self.roll(6) == 0 {
             format!("Does {name} ever blink?")
-        } else if self.last_minute >= 0 && self.last_minute / 60 >= 23 {
+        } else if self.last_minute >= 0 && self.last_minute / 60 >= 23 && self.roll(3) == 0 {
             "Why are we still awake?".to_string()
         } else {
             thoughts(&self.store.settings.skins[index])[self.roll(4)].to_string()
@@ -1966,6 +1966,8 @@ impl Brain {
     /// Hiding them straight after a show means it got in the way. A hide at any other time is
     /// most likely a meeting, so it does not count.
     pub fn hidden_by_user(&mut self) {
+        // Nothing keeps playing where nobody can see it, least of all the party beat in a meeting.
+        self.stop_battle();
         if self.since_show < secs(8) {
             self.store.hides_today += 1;
         }
@@ -2793,6 +2795,17 @@ mod tests {
         brain.marks.clear();
         brain.trick("party", &world);
         assert!(brain.party.is_none() && brain.marks.is_empty(), "not during focus");
+    }
+
+    #[test]
+    fn hiding_ends_the_party() {
+        let mut brain = brain();
+        let world = world(vec![]);
+        brain.trick("party", &world);
+        until(&mut brain, &world, |b| b.pets.iter().any(|pet| pet.act == "dj"));
+        brain.hidden_by_user();
+        assert!(brain.party.is_none());
+        assert_eq!(brain.marks.last().unwrap().0, "party_off");
     }
 
     #[test]

@@ -202,16 +202,13 @@
 
   /* Every character dances its own way. */
   body[data-mood="party"][data-kind="panda"] .chibi { transform-origin: 48px 66px; animation: d-panda 1.2s steps(10) infinite; }
-  @keyframes d-panda { 0%{transform:translateX(-10px) rotate(0)}50%{transform:translateX(10px) rotate(180deg)}100%{transform:translateX(-10px) rotate(360deg)} }
+  @keyframes d-panda { 0%{transform:translate(-8px,0) rotate(0)}25%{transform:translate(0,-18px) rotate(90deg)}50%{transform:translate(8px,-30px) rotate(180deg)}75%{transform:translate(0,-18px) rotate(270deg)}100%{transform:translate(-8px,0) rotate(360deg)} }
   body[data-mood="party"][data-kind="boy"] .chibi { transform-origin: 48px 62px; animation: d-boy 1.4s steps(12) infinite; }
-  @keyframes d-boy { 0%{transform:translateY(0) rotate(0)}40%{transform:translateY(-8px) rotate(180deg)}60%{transform:translateY(-8px) rotate(180deg)}100%{transform:translateY(0) rotate(360deg)} }
-  body[data-mood="party"][data-kind="boy"] .arm-l { transform: rotate(100deg); animation: none; } body[data-mood="party"][data-kind="boy"] .arm-r { transform: rotate(-100deg); animation: none; }
+  @keyframes d-boy { 0%{transform:translateY(0) rotate(0)}20%{transform:translateY(-24px) rotate(90deg)}40%,60%{transform:translateY(-34px) rotate(180deg)}80%{transform:translateY(-24px) rotate(270deg)}100%{transform:translateY(0) rotate(360deg)} }
   body[data-mood="party"][data-kind="girl"] .chibi { transform-origin: 48px 96px; animation: d-girl 1s steps(8) infinite; }
   @keyframes d-girl { 0%,100%{transform:translateY(0) scaleX(1)}25%{transform:translateY(-10px) scaleX(.45)}50%{transform:translateY(0) scaleX(-1)}75%{transform:translateY(-10px) scaleX(.45)} }
-  body[data-mood="party"][data-kind="girl"] .arm-l { transform: rotate(110deg); animation: none; } body[data-mood="party"][data-kind="girl"] .arm-r { transform: rotate(-110deg); animation: none; }
   body[data-mood="party"][data-kind="neutral"] .chibi { transform-origin: 48px 96px; animation: d-neutral 1.2s steps(4) infinite; }
   @keyframes d-neutral { 0%{transform:translateX(-9px)}25%{transform:translateX(-9px) rotate(8deg)}50%{transform:translateX(9px)}75%{transform:translateX(9px) rotate(-8deg)}100%{transform:translateX(-9px)} }
-  body[data-mood="party"][data-kind="neutral"] .arm-l { transform: rotate(90deg); animation: none; } body[data-mood="party"][data-kind="neutral"] .arm-r { transform: rotate(-90deg); animation: none; }
   body[data-mood="party"][data-kind="cat"] .chibi { transform-origin: 48px 96px; animation: d-cat .5s steps(4) infinite alternate; }
   @keyframes d-cat { from{transform:skewX(-13deg)}to{transform:skewX(13deg)} }
   body[data-mood="party"][data-kind="calico"] .chibi { transform-origin: 48px 96px; animation: d-calico .8s ease-in-out infinite alternate; }
@@ -222,22 +219,65 @@
   @keyframes d-shiba { 0%{transform:translate(-12px,0) scaleX(1)}45%{transform:translate(12px,-8px) scaleX(1)}55%{transform:translate(12px,-8px) scaleX(-1)}100%{transform:translate(-12px,0) scaleX(-1)} }
   body[data-mood="party"][data-kind="redpanda"] .chibi { transform-origin: 48px 96px; animation: d-redpanda .55s ease-out infinite alternate; }
   @keyframes d-redpanda { from{transform:scale(1)}to{transform:translateY(-18px) scale(1.08)} }
-  body[data-mood="party"][data-kind="redpanda"] .arm-l { transform: rotate(150deg); animation: none; } body[data-mood="party"][data-kind="redpanda"] .arm-r { transform: rotate(-150deg); animation: none; }
   body[data-mood="party"][data-kind="fox"] .chibi { transform-origin: 48px 80px; animation: d-fox 1.3s ease-in-out infinite alternate; }
-  @keyframes d-fox { from{transform:translateX(-16px) rotate(-14deg)}to{transform:translateX(16px) rotate(14deg)} }
+  @keyframes d-fox { from{transform:translateX(-9px) rotate(-14deg)}to{transform:translateX(9px) rotate(14deg)} }
   body[data-mood="party"][data-kind="bear"] .chibi { transform-origin: 48px 96px; animation: d-bear .7s steps(5) infinite alternate; }
   @keyframes d-bear { from{transform:scale(1.2,.8)}to{transform:translateY(-10px) scale(.94,1.08)} }
   body[data-mood="party"][data-kind="koala"] .chibi { transform-origin: 48px 96px; animation: d-koala 2.2s ease-in-out infinite alternate; }
   @keyframes d-koala { from{transform:rotate(-9deg) translateX(-4px)}to{transform:rotate(9deg) translateX(4px)} }
   body[data-mood="party"][data-kind="pandakid"] .chibi { transform-origin: 48px 90px; animation: d-pandakid 1s steps(2) infinite; }
   @keyframes d-pandakid { 0%{transform:rotate(-16deg) translateX(-6px)}50%{transform:rotate(16deg) translateX(6px)}100%{transform:rotate(-16deg) translateX(-6px)} }
-  body[data-mood="party"][data-kind="pandakid"] .arm-l { transform: rotate(135deg); animation: none; } body[data-mood="party"][data-kind="pandakid"] .arm-r { transform: rotate(55deg); animation: none; }
   body[data-mood="party"][data-kind="bunnykid"] .chibi { transform-origin: 48px 96px; animation: d-bunnykid .7s ease-in-out infinite alternate; }
   @keyframes d-bunnykid { from{transform:scale(.82,1.18) translateY(-4px)}to{transform:scale(1.18,.84)} }
   body[data-mood="party"][data-kind="dragon"] .chibi { transform-origin: 48px 66px; animation: d-dragon 1.6s steps(14) infinite alternate; }
   @keyframes d-dragon { from{transform:translateY(0) rotate(-8deg)}to{transform:translateY(-26px) rotate(8deg) scale(1.08)} }
   body[data-mood="party"][data-kind="dino"] .chibi { transform-origin: 48px 96px; animation: d-dino .9s steps(4) infinite; }
   @keyframes d-dino { 0%,100%{transform:rotate(0)}25%{transform:rotate(-20deg) translateX(-8px)}75%{transform:rotate(20deg) translateX(8px)} }
+  body[data-mood="party"][data-kind="panda"] .arm-l { animation: none; transform: rotate(90deg); }
+  body[data-mood="party"][data-kind="panda"] .arm-r { animation: none; transform: rotate(-90deg); }
+  body[data-mood="party"][data-kind="boy"] .arm-l { animation: none; transform: rotate(100deg); }
+  body[data-mood="party"][data-kind="boy"] .arm-r { animation: none; transform: rotate(-100deg); }
+  body[data-mood="party"][data-kind="girl"] .arm-l { animation: none; transform: rotate(175deg); }
+  body[data-mood="party"][data-kind="girl"] .arm-r { animation: none; transform: rotate(-75deg); }
+  body[data-mood="party"][data-kind="neutral"] .arm-l { animation: robot-l 1.2s steps(2) infinite; }
+  body[data-mood="party"][data-kind="neutral"] .arm-r { animation: robot-r 1.2s steps(2) infinite; }
+  body[data-mood="party"][data-kind="cat"] .arm-l { animation: punch-l .5s steps(2) infinite; }
+  body[data-mood="party"][data-kind="cat"] .arm-r { animation: punch-l .5s steps(2) -.25s infinite; }
+  body[data-mood="party"][data-kind="calico"] .arm-l { animation: none; transform: rotate(10deg); }
+  body[data-mood="party"][data-kind="calico"] .arm-r { animation: beckon .5s steps(3) infinite alternate; }
+  body[data-mood="party"][data-kind="bunny"] .arm-l { animation: none; transform: rotate(-55deg); }
+  body[data-mood="party"][data-kind="bunny"] .arm-r { animation: none; transform: rotate(55deg); }
+  body[data-mood="party"][data-kind="shiba"] .arm-l { animation: none; transform: rotate(25deg); }
+  body[data-mood="party"][data-kind="shiba"] .arm-r { animation: none; transform: rotate(-25deg); }
+  body[data-mood="party"][data-kind="redpanda"] .arm-l { animation: none; transform: rotate(150deg); }
+  body[data-mood="party"][data-kind="redpanda"] .arm-r { animation: none; transform: rotate(-150deg); }
+  body[data-mood="party"][data-kind="fox"] .arm-l { animation: none; transform: rotate(35deg); }
+  body[data-mood="party"][data-kind="fox"] .arm-r { animation: point .6s steps(2) infinite alternate; }
+  body[data-mood="party"][data-kind="bear"] .arm-l { animation: flex-l .7s steps(3) infinite alternate; }
+  body[data-mood="party"][data-kind="bear"] .arm-r { animation: flex-r .7s steps(3) infinite alternate; }
+  body[data-mood="party"][data-kind="koala"] .arm-l { animation: none; transform: rotate(-80deg); }
+  body[data-mood="party"][data-kind="koala"] .arm-r { animation: none; transform: rotate(80deg); }
+  body[data-mood="party"][data-kind="pandakid"] .arm-l { animation: none; transform: rotate(135deg); }
+  body[data-mood="party"][data-kind="pandakid"] .arm-r { animation: none; transform: rotate(55deg); }
+  body[data-mood="party"][data-kind="bunnykid"] .arm-l { animation: flutter-l .25s steps(2) infinite alternate; }
+  body[data-mood="party"][data-kind="bunnykid"] .arm-r { animation: flutter-r .25s steps(2) infinite alternate; }
+  body[data-mood="party"][data-kind="dragon"] .arm-l { animation: none; transform: rotate(65deg); }
+  body[data-mood="party"][data-kind="dragon"] .arm-r { animation: none; transform: rotate(-65deg); }
+  body[data-mood="party"][data-kind="dino"] .arm-l { animation: pump-l .45s steps(2) infinite alternate; }
+  body[data-mood="party"][data-kind="dino"] .arm-r { animation: pump-r .45s steps(2) infinite alternate; }
+  @keyframes robot-l { 0%,100% { transform: rotate(90deg); } 50% { transform: rotate(0); } }
+  @keyframes robot-r { 0%,100% { transform: rotate(0); } 50% { transform: rotate(-90deg); } }
+  @keyframes punch-l { 0%,100% { transform: rotate(55deg); } 50% { transform: rotate(125deg); } }
+  @keyframes point { from { transform: rotate(-35deg); } to { transform: rotate(-160deg); } }
+  @keyframes flex-l { from { transform: rotate(60deg); } to { transform: rotate(130deg); } }
+  @keyframes flex-r { from { transform: rotate(-60deg); } to { transform: rotate(-130deg); } }
+  @keyframes flutter-l { from { transform: rotate(40deg); } to { transform: rotate(110deg); } }
+  @keyframes flutter-r { from { transform: rotate(-40deg); } to { transform: rotate(-110deg); } }
+  @keyframes pump-l { from { transform: rotate(-70deg); } to { transform: rotate(-25deg); } }
+  @keyframes pump-r { from { transform: rotate(70deg); } to { transform: rotate(25deg); } }
+  body[data-mood="party"]:is([data-kind="cat"], [data-kind="neutral"], [data-kind="bear"], [data-kind="dino"]) .leg-l { animation: step .5s steps(1) infinite; }
+  body[data-mood="party"]:is([data-kind="cat"], [data-kind="neutral"], [data-kind="bear"], [data-kind="dino"]) .leg-r { animation: step .5s steps(1) -.25s infinite; }
+  body[data-mood="party"]:is([data-kind="shiba"], [data-kind="girl"]) .leg-r { transform-origin: 55px 84px; animation: kick .4s steps(2) infinite alternate; }
   body[data-mood="party"] .arm-l { animation: wave-l .5s ease-in-out infinite alternate; }
   body[data-mood="party"] .arm-r { animation: wave-r .5s ease-in-out -.25s infinite alternate; }
   body[data-mood="party"] :is(.x-notes, .e-sparkle), body[data-mood="dj"] :is(.x-notes, .p-decks, .p-phones) { display: inline; }
