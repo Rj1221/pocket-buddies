@@ -478,6 +478,7 @@ fn animate(app: AppHandle) {
         let mut lightning = None;
         let mut marks = Vec::new();
         let hide_now;
+        let mut lights_off = false;
         {
             let shared = app.state::<Mutex<Shared>>();
             let mut shared = shared.lock().unwrap();
@@ -581,10 +582,17 @@ fn animate(app: AppHandle) {
             hide_now = hidden;
             // Drained even when not shown, so marks never pile up for later.
             for (kind, x, y) in std::mem::take(&mut shared.brain.marks) {
-                if !hidden && shared.brain.store.settings.refresh_effect {
+                if kind == "party_off" {
+                    lights_off = true;
+                } else if !hidden && shared.brain.store.settings.refresh_effect {
                     let (area, x, y) = on_screen(x, y);
                     let (w, h) = (area.width, area.height);
-                    marks.push((area, format!("mark(\"{kind}\",{x:.0},{y:.0},{w:.0},{h:.0})")));
+                    let (script, lasts) = if kind == "party" {
+                        ("party()".to_string(), Duration::from_secs(17))
+                    } else {
+                        (format!("mark(\"{kind}\",{x:.0},{y:.0},{w:.0},{h:.0})"), Duration::from_secs(4))
+                    };
+                    marks.push((area, script, lasts));
                 }
             }
             let riding = shared.brain.riding;
@@ -681,11 +689,11 @@ fn animate(app: AppHandle) {
         if let Some((area, script)) = lightning {
             screen_effect(&app, area, script, short, &mut effects_until);
         }
-        for (area, script) in marks {
-            screen_effect(&app, area, script, Duration::from_secs(4), &mut effects_until);
+        for (area, script, lasts) in marks {
+            screen_effect(&app, area, script, lasts, &mut effects_until);
         }
         // Ctrl+Alt+P clears the screen at once, for screen sharing.
-        if effects_until.is_some_and(|end| hide_now || Instant::now() >= end) {
+        if effects_until.is_some_and(|end| hide_now || lights_off || Instant::now() >= end) {
             hide_effects(&app);
             effects_until = None;
         }
@@ -745,6 +753,7 @@ fn main() {
                 .text("surprise", "Surprise me")
                 .text("feed", "Feed")
                 .text("water", "I drank water")
+                .text("party", "DJ party")
                 .text("calm", "Focus mode on / off")
                 .text("pomodoro", "Start / stop focus timer")
                 .text("toggle", "Hide / show  (Ctrl+Alt+P)")

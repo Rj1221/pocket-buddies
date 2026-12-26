@@ -14,6 +14,21 @@
   @keyframes linger { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
   #marks > svg.hit { animation: jolt .35s steps(5), linger 4s steps(20) forwards; }
   @keyframes jolt { 0% { transform: translate(14px, -9px); } 33% { transform: translate(-12px, 7px); } 66% { transform: translate(6px, -4px); } 100% { transform: none; } }
+  /* Party lights sweep slowly and never flash. Animations are stepped to keep the cost down. */
+  #party { position: fixed; inset: 0; overflow: hidden; }
+  #party .shade { position: absolute; inset: 0; background: linear-gradient(#14043a66, #14043a22 60%, #14043a55); }
+  #party .beam { position: absolute; top: -40px; width: 26vw; height: 120vh; margin-left: -13vw; transform-origin: 50% 0; clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%); opacity: .3; animation: sweep 4s steps(40) infinite alternate; }
+  @keyframes sweep { from { transform: rotate(-32deg); } to { transform: rotate(32deg); } }
+  #party .ball { position: absolute; top: 4px; left: 50%; font-size: 120px; transform: translateX(-50%); animation: sway 3s steps(18) infinite alternate; }
+  @keyframes sway { from { rotate: -8deg; } to { rotate: 8deg; } }
+  #party .dot { position: absolute; width: 14px; height: 14px; border-radius: 50%; animation: drift 6s steps(48) infinite alternate; }
+  @keyframes drift { from { transform: translate(-60px, -20px); opacity: .9; } to { transform: translate(60px, 30px); opacity: .35; } }
+  #party .tile { position: absolute; bottom: 0; height: 26px; animation: hue 6s steps(5) infinite; }
+  @keyframes hue { to { filter: hue-rotate(360deg); } }
+  #party .bar { position: absolute; bottom: 26px; border-radius: 6px 6px 0 0; transform-origin: bottom; opacity: .75; animation: bounce 1s steps(8) infinite alternate; }
+  @keyframes bounce { from { transform: scaleY(.18); } to { transform: scaleY(1); } }
+  #party .note { position: absolute; bottom: 0; font-size: 44px; animation: rise 5s steps(50) infinite; }
+  @keyframes rise { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-70vh) rotate(30deg); opacity: 0; } }
   .snow { animation: snowfall 4s linear forwards; }
   @keyframes snowfall { from { transform: translateY(-120px); } to { transform: translateY(180px); } }
   .burst { transform-box: fill-box; transform-origin: center; animation: burst 1.3s steps(12) 3 backwards; }
@@ -26,11 +41,13 @@
 </style>
 <body>
 <div id="flash"></div>
+<div id="party"></div>
 <div id="marks"></div>
 <script>
   const flash = document.getElementById('flash');
   const marks = document.getElementById('marks');
-  const clear = () => { flash.innerHTML = ''; marks.innerHTML = ''; };
+  const lights = document.getElementById('party');
+  const clear = () => { flash.innerHTML = ''; marks.innerHTML = ''; lights.innerHTML = ''; };
   const some = (count, draw) => Array.from({ length: count }, (_, i) => draw(i)).join('');
   const between = (low, high) => low + Math.random() * (high - low);
   const emoji = (char, x, y, size, turn = 0) =>
@@ -292,6 +309,18 @@
       + word('STOMP!!', x, y + 200, '#8fcf4a', 70),
     crack_custom: (x, y) => burst(x, y, 9, (a) => glass(ray(x, y, a, between(100, 240), 0.45))),
   };
+
+  function party() {
+    const colours = ['#ff4fa3', '#4fd8ff', '#ffe14f', '#8dff6a', '#b57bff', '#ff8c4f'];
+    const pick = (i) => colours[i % colours.length];
+    lights.innerHTML = '<div class="shade"></div>'
+      + some(6, (i) => `<div class="beam" style="left:${8 + i * 17}vw;background:linear-gradient(${pick(i)},transparent);animation-delay:-${i * 1.3}s"></div>`)
+      + some(36, (i) => `<div class="dot" style="left:${between(3, 96)}vw;top:${between(8, 82)}vh;background:${pick(i)};animation-delay:-${between(0, 6)}s"></div>`)
+      + some(16, (i) => `<div class="tile" style="left:${i * 6.25}vw;width:6.25vw;background:${pick(i)};animation-delay:-${i * 0.45}s"></div>`)
+      + some(32, (i) => `<div class="bar" style="left:${i * 3.125 + 0.5}vw;width:2.1vw;height:${between(50, 170)}px;background:${pick(i)};animation-delay:-${between(0, 2)}s"></div>`)
+      + some(10, (i) => `<div class="note" style="left:${between(4, 94)}vw;color:${pick(i)};animation-delay:-${between(0, 5)}s">${['♪', '♫', '♬'][i % 3]}</div>`)
+      + '<div class="ball">🪩</div>';
+  }
 
   // The width and height are passed in: the window may still be resizing to another monitor.
   function mark(kind, x, y, w = innerWidth, h = innerHeight) {

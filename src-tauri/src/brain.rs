@@ -189,6 +189,16 @@ fn finishing_cell(board: &[u8; 9], player: u8) -> Option<usize> {
     })
 }
 
+const PARTY_TICKS: u32 = secs(16);
+
+/// One buddy plays the music and the other dances, then they swap.
+struct Party {
+    /// Still walking into place; the lights come on when they get there.
+    arriving: bool,
+    dj: usize,
+    ticks_left: u32,
+}
+
 const HEARTS: u8 = 5;
 const ROUND_TICKS: u32 = secs(2);
 
@@ -915,6 +925,7 @@ pub struct Brain {
     ride: Option<&'static str>,
     scene: Option<Scene>,
     battle: Option<Battle>,
+    party: Option<Party>,
     bump_wait: u32,
     queue: VecDeque<&'static str>,
     last_minute: i32,
@@ -959,6 +970,7 @@ impl Brain {
             ride: None,
             scene: None,
             battle: None,
+            party: None,
             bump_wait: 0,
             queue: VecDeque::new(),
             last_minute: -1,
@@ -1146,7 +1158,7 @@ impl Brain {
         // Reminders and permission prompts still break it up.
         let chatty = matches!(event, "working" | "done" | "commit" | "pass" | "fail")
             || event.ends_with("_app");
-        if self.battle.is_some() && chatty {
+        if (self.battle.is_some() || self.party.is_some()) && chatty {
             return;
         }
         self.say_all(act, ticks, say);
@@ -1414,6 +1426,10 @@ impl Brain {
         pet.held = held;
         pet.fall_speed = 0.0;
         if held {
+            self.stop_party();
+        }
+        let pet = &mut self.pets[index];
+        if held {
             (pet.flung, pet.speed_x, pet.cling) = (false, 0.0, 0);
         }
     }
@@ -1533,7 +1549,73 @@ impl Brain {
         });
     }
 
+    fn start_party(&mut self) {
+        self.end_ride();
+        self.scene = None;
+        if self.focusing() {
+            self.pets[0].start("sit", secs(4), "Not during focus!");
+            return;
+        }
+        self.gather(0);
+        if self.pet_count() == 2 {
+            self.face_off();
+        }
+        self.pets[0].talk("Party time!");
+        let dj = self.roll(self.pet_count());
+        self.party = Some(Party { arriving: true, dj, ticks_left: secs(8) });
+    }
+
+    /// Puts whoever is playing behind the decks and everyone else on the floor.
+    fn party_places(&mut self, dj: usize, say: &str) {
+        let two = self.pet_count() == 2;
+        for index in 0..self.pet_count() {
+            let act = if two && index == dj { "dj" } else { "party" };
+            self.pets[index].start(act, secs(60), if index == dj { say } else { "" });
+        }
+    }
+
+    fn run_party(&mut self) {
+        let Some(mut party) = self.party.take() else {
+            return;
+        };
+        party.ticks_left = party.ticks_left.saturating_sub(1);
+        if party.arriving {
+            if party.ticks_left == 0 || self.pets.iter().all(|pet| pet.target_x.is_none()) {
+                party.arriving = false;
+                party.ticks_left = PARTY_TICKS;
+                self.party_places(party.dj, "Drop the beat!");
+                self.mark_here("party");
+            }
+        } else if party.ticks_left == PARTY_TICKS / 2 && self.pet_count() == 2 {
+            party.dj = 1 - party.dj;
+            self.party_places(party.dj, "My turn!");
+        } else if party.ticks_left == 0 {
+            for index in 0..self.pet_count() {
+                self.pets[index].start("cheer", secs(4), if index == 0 { "Best party ever!" } else { "" });
+            }
+            self.store.xp += 5;
+            self.mark_here("party_off");
+            return;
+        }
+        self.party = Some(party);
+    }
+
+    /// Ends the party early and switches the lights off.
+    fn stop_party(&mut self) {
+        let Some(party) = self.party.take() else {
+            return;
+        };
+        for pet in &mut self.pets {
+            pet.start("walk", 0, "");
+        }
+        if !party.arriving {
+            self.mark_here("party_off");
+        }
+    }
+
+    /// Stops whatever the two are doing together: a battle or a party.
     fn stop_battle(&mut self) {
+        self.stop_party();
         if self.battle.take().is_some() {
             for pet in &mut self.pets {
                 pet.start("walk", 0, "");
@@ -1757,6 +1839,10 @@ impl Brain {
     pub fn trick(&mut self, name: &str, world: &World) {
         let two = self.pet_count() == 2;
         self.stop_battle();
+        if name == "party" {
+            self.start_party();
+            return;
+        }
         if name == "battle" {
             if two {
                 self.start_battle();
@@ -1959,6 +2045,7 @@ impl Brain {
         self.ride.is_none()
             && self.scene.is_none()
             && self.battle.is_none()
+            && self.party.is_none()
             && self.pets[..self.pet_count()].iter().all(|pet| {
                 !pet.held && !pet.flung && pet.act == "walk" && pet.target_x.is_none() && pet.fall_speed == 0.0
             })
@@ -2098,6 +2185,7 @@ impl Brain {
         self.run_ride();
         self.run_scene(world);
         self.run_battle();
+        self.run_party();
         if self.focusing() {
             self.sit_quietly(world);
         }
@@ -2140,7 +2228,7 @@ impl Brain {
     /// Facing, hugging and bumping into each other.
     fn run_pair(&mut self) {
         // A story places and turns the buddies itself.
-        if self.scene.is_some() || self.battle.is_some() || self.focusing() {
+        if self.scene.is_some() || self.battle.is_some() || self.party.is_some() || self.focusing() {
             self.bump_wait = secs(8);
             return;
         }
@@ -2673,6 +2761,38 @@ mod tests {
         brain.trick("think", &world(vec![]));
         let thinker = brain.pets.iter().find(|pet| pet.act == "think").expect("one is thinking");
         assert!(!thinker.say.is_empty());
+    }
+
+    #[test]
+    fn a_party_lights_up_swaps_the_dj_and_switches_off() {
+        let mut brain = brain();
+        let world = world(vec![]);
+        let lights = |brain: &Brain| brain.marks.iter().map(|mark| mark.0).collect::<Vec<_>>();
+        brain.trick("party", &world);
+        until(&mut brain, &world, |b| b.pets.iter().any(|pet| pet.act == "dj"));
+        assert_eq!(lights(&brain), ["party"]);
+        brain.react("done");
+        assert!(brain.party.is_some(), "coding events do not end it");
+        let first = brain.pets.iter().position(|pet| pet.act == "dj").unwrap();
+        until(&mut brain, &world, |b| b.pets[1 - first].act == "dj");
+        until(&mut brain, &world, |b| b.party.is_none());
+        assert_eq!(lights(&brain), ["party", "party_off"]);
+
+        for stop in ["permission", "grab", "calm"] {
+            brain.marks.clear();
+            brain.trick("party", &world);
+            until(&mut brain, &world, |b| b.pets.iter().any(|pet| pet.act == "dj"));
+            match stop {
+                "grab" => brain.grab(0, true),
+                "calm" => brain.toggle_calm(),
+                _ => brain.react(stop),
+            }
+            assert_eq!(lights(&brain), ["party", "party_off"], "{stop}");
+            brain.grab(0, false);
+        }
+        brain.marks.clear();
+        brain.trick("party", &world);
+        assert!(brain.party.is_none() && brain.marks.is_empty(), "not during focus");
     }
 
     #[test]
