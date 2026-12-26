@@ -250,6 +250,7 @@ fn get_state(shared: State<Mutex<Shared>>) -> Value {
         "level": brain.level(),
         "quiet": brain.quiet(),
         "items": ITEMS,
+        "stage": brain.stage(),
         "unlocked": brain.unlocked(),
         "missions": brain.missions(),
         "skins": SKINS.iter().map(|skin| skin.to_string()).chain(custom).collect::<Vec<_>>(),
@@ -448,6 +449,7 @@ fn animate(app: AppHandle) {
             if tick % 60 == 0 {
                 let now = chrono::Local::now();
                 let minute = (now.hour() * 60 + now.minute()) as i32;
+                shared.brain.set_date(now.year(), now.month(), now.day());
                 shared.brain.set_clock(i64::from(now.num_days_from_ce()), minute);
             }
             // React when a problem starts, not for as long as it lasts.
@@ -533,7 +535,8 @@ fn animate(app: AppHandle) {
                     "skin": settings.skins[index], "rider": rider,
                     "sound": settings.sound && index == 0 && !shared.brain.focusing(), "gaze": gaze,
                     "gift": index == 0 && shared.brain.store.gift_waiting,
-                    "topper": shared.brain.store.topper,
+                    "topper": shared.brain.costume().unwrap_or(&shared.brain.store.topper),
+                    "stage": shared.brain.stage(),
                 })
                 .to_string();
                 // Only the pet itself catches the mouse; the space around it lets clicks through.

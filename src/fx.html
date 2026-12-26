@@ -12,6 +12,10 @@
   /* Marks sit still and fade at the end, so they cost next to nothing to show. */
   #marks > svg { position: fixed; inset: 0; width: 100%; height: 100%; animation: linger 4s steps(20) forwards; }
   @keyframes linger { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+  .snow { animation: snowfall 4s linear forwards; }
+  @keyframes snowfall { from { transform: translateY(-120px); } to { transform: translateY(180px); } }
+  .burst { transform-box: fill-box; transform-origin: center; animation: burst 1.3s steps(12) 3 backwards; }
+  @keyframes burst { from { transform: scale(.1); opacity: 1; } to { transform: scale(1.1); opacity: 0; } }
   @keyframes strike { 0% { opacity: 0; } 12% { opacity: 1; } 60% { opacity: .85; } 100% { opacity: 0; } }
   @keyframes unplug { to { transform: translate(-50%, 90%) rotate(25deg); opacity: 0; } }
   @keyframes fade { from { opacity: .28; } to { opacity: 0; } }
@@ -140,6 +144,19 @@
           + '<ellipse cy="20" rx="34" ry="30"/><path d="M-44 -6 L-36 -52 L-18 -12 Z M-13 -16 L0 -68 L13 -16 Z M44 -6 L36 -52 L18 -12 Z"/></g>';
       });
     },
+    fireworks: (w, h) => some(8, () => {
+      const x = between(w * 0.1, w * 0.9);
+      const y = between(h * 0.12, h * 0.55);
+      const colour = ['#ff5d5d', '#ffd23f', '#7ecbff', '#7ee081', '#e08bff'][Math.floor(between(0, 5))];
+      return `<g class="burst" style="animation-delay:${between(0, 1.2)}s">` + some(16, (i) => {
+        const angle = i * Math.PI / 8;
+        return `<path d="M${x + Math.cos(angle) * 30} ${y + Math.sin(angle) * 30} L${x + Math.cos(angle) * 110} ${y + Math.sin(angle) * 110}" stroke="${colour}" stroke-width="5" stroke-linecap="round"/>`
+          + blob(x + Math.cos(angle) * 126, y + Math.sin(angle) * 126, 5, colour);
+      }) + '</g>';
+    }),
+    snow: (w, h) => '<g class="snow">' + some(140, () => blob(between(0, w), between(0, h), between(2, 7), '#fff', 0.95).replace('<circle', '<circle stroke="#9fc4e8"')) + '</g>',
+    birthday: (w, h) => rain(['🎉', '🎈'], 30)(w, h) + emoji('🎂', w / 2, h / 2, 200)
+      + `<text x="${w / 2}" y="${h / 2 + 90}" font-size="56" font-weight="800" text-anchor="middle" fill="#ff5c8a" stroke="#fff" stroke-width="8" paint-order="stroke">Happy Birthday!</text>`,
     photos: (w, h) => some(6, () => {
       const x = between(40, w - 220);
       const y = between(80, h - 240);

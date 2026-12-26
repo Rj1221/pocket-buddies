@@ -60,6 +60,7 @@
     <h2 id="hello">Hello!</h2>
     <div class="card">
       <div class="row"><b id="level" class="grow"></b><span id="timer"></span></div>
+      <div class="row"><span id="growth" class="grow"></span><button class="act" id="stage-move" data-action="stage"></button></div>
       <div>XP to next level</div><div class="bar"><i id="xp-bar"></i></div>
       <div style="margin-top:8px">Tummy</div><div class="bar"><i id="food-bar"></i></div>
       <div style="margin-top:10px">
@@ -102,6 +103,10 @@
     <button class="act main" data-action="play_all">▶ Play everything, one by one</button>
     <button class="act" data-action="surprise">🎲 Surprise me</button>
     <p><small>Each character has its own story: a dragon breathes fire and gives chase, a boy grabs a toy spear, a fox floats its friend...</small></p>
+    <h3>Celebrate</h3>
+    <button class="act" data-action="fireworks">🎆 Fireworks</button>
+    <button class="act" data-action="snow">❄️ Snow</button>
+    <button class="act" data-action="birthday">🎂 Birthday</button>
     <h3>Together</h3><div id="duos"></div>
     <h3>Tricks</h3><div id="tricks"></div>
   </section>
@@ -145,6 +150,7 @@
     <h2>Settings</h2>
     <div class="card">
       <label>Your name <input type="text" id="user_name" maxlength="24"></label>
+      <label>Your birthday <input type="text" id="birthday" maxlength="5" placeholder="MM-DD"></label>
       <div class="field">What do you do? <div class="chips" id="role"></div></div>
       <label>Buddies entertain themselves <input type="checkbox" id="entertain"></label>
       <div class="field">How often <div class="chips" id="pace"></div></div>
@@ -279,6 +285,10 @@
   function drawStatus() {
     $('quiet').hidden = !state.quiet;
     drawAlbum();
+    const days = state.store.days;
+    const next = { baby: `grown up on day 3`, grown: `legend on day 14`, legend: 'as big as it gets' }[state.stage];
+    $('growth').textContent = `Day ${days} together · ${pretty(state.stage)} (${next})`;
+    $('stage-move').textContent = { baby: '🍼 Tantrum', grown: '💪 Power pose', legend: '🌟 Super move' }[state.stage];
     $('hello').textContent = settings.user_name ? `Hello, ${settings.user_name}!` : 'Hello!';
     $('level').textContent = `Level ${state.level} · ${state.store.xp} XP`;
     $('timer').textContent = state.pomodoro ? `${state.pomodoro.focusing ? 'Focus' : 'Break'}: ${state.pomodoro.minutes} min left` : '';
@@ -323,6 +333,7 @@
     for (const id of NUMBERS) $(id).value = settings[id];
     for (const id of CHECKS) $(id).checked = settings[id];
     $('user_name').value = settings.user_name;
+    $('birthday').value = settings.birthday;
     $('w-name').value = settings.user_name;
     const buttons = (id, names) => $(id).replaceChildren(...names.map((name) => {
       const button = element('button', pretty(name), () => invoke('action', { name }));
@@ -360,6 +371,7 @@
   for (const id of CHECKS) $(id).onchange = () => { settings[id] = $(id).checked; saveSettings(); };
   $('pace').onchange = () => { settings.pace = $('pace').value; saveSettings(); };
   $('user_name').onchange = () => { settings.user_name = $('user_name').value.trim(); saveSettings(); drawStatus(); };
+  $('birthday').onchange = () => { settings.birthday = $('birthday').value.trim(); saveSettings(); };
   $('role').onchange = async () => { settings.role = $('role').value; await saveSettings(); load(); };
   for (const index of [0, 1]) {
     $(`skin-${index}`).onchange = () => { settings.skins[index] = $(`skin-${index}`).value; saveSettings(); drawPreviews(); };

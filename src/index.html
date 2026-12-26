@@ -180,6 +180,10 @@
   body:not([data-gift="yes"]) .p-gift { display: none; }
   @keyframes chute { from { transform: translateY(-60px) rotate(-8deg); } 60% { transform: translateY(-20px) rotate(7deg); } to { transform: none; } }
 
+  body[data-stage="baby"] .p-pacifier, body[data-stage="legend"] .p-legend { display: inline; }
+  .p-legend path { transform-box: fill-box; transform-origin: center; animation: twinkle 1.4s steps(6) infinite; }
+  .p-legend path:nth-of-type(2) { animation-delay: -.5s; } .p-legend path:nth-of-type(3) { animation-delay: -.9s; }
+
   .extra { display: none; }
   /* A shadow only while the feet are on the ground. */
   body:not(:is([data-mood="jump"], [data-mood="falling"], [data-mood="held"], [data-mood="scared"], [data-mood="balloon"], [data-mood="swing"])) .e-shadow { display: inline; }
@@ -374,6 +378,7 @@
 <svg viewBox="0 4 96 96">
   <defs><linearGradient id="iris-boy" x1="0" y1="0" x2="0" y2="1"><stop offset=".1" stop-color="#10245c"/><stop offset="1" stop-color="#55c8ff"/></linearGradient><linearGradient id="iris-girl" x1="0" y1="0" x2="0" y2="1"><stop offset=".1" stop-color="#35105e"/><stop offset="1" stop-color="#e08bff"/></linearGradient><linearGradient id="iris-neutral" x1="0" y1="0" x2="0" y2="1"><stop offset=".1" stop-color="#361a08"/><stop offset="1" stop-color="#e0a050"/></linearGradient><linearGradient id="iris-cat" x1="0" y1="0" x2="0" y2="1"><stop offset=".1" stop-color="#0e3a1c"/><stop offset="1" stop-color="#a5ea62"/></linearGradient><linearGradient id="iris-panda" x1="0" y1="0" x2="0" y2="1"><stop offset=".1" stop-color="#15121c"/><stop offset="1" stop-color="#a9785c"/></linearGradient></defs>
 <ellipse class="extra e-shadow" cx="48" cy="97" rx="30" ry="4" fill="#000" opacity=".22"/>
+<g class="prop p-legend"><ellipse cx="48" cy="96" rx="40" ry="7" fill="none" stroke="#ffd23f" stroke-width="3"/><g fill="#ffd23f"><path d="M4 56 l2.5 7 7 2.5 -7 2.5 -2.5 7 -2.5 -7 -7 -2.5 7 -2.5 z"/><path d="M92 26 l2.5 7 7 2.5 -7 2.5 -2.5 7 -2.5 -7 -7 -2.5 7 -2.5 z"/><path d="M90 70 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2 z"/></g></g>
 <g class="set">
   <g class="prop p-swing" stroke="#c9ccd8" stroke-width="2.5" fill="none">
     <path d="M14 -34 V93 M82 -34 V93"/>
@@ -429,6 +434,7 @@
       <g class="face f-sad"><ellipse cx="37" cy="46.5" rx="7" ry="8.6" fill="#fff"/><ellipse cx="37" cy="47.2" rx="5.9" ry="7.6" style="fill:var(--iris)"/><ellipse cx="37" cy="47" rx="2.6" ry="3.8" fill="#14101f"/><circle cx="39.6" cy="43" r="2.7" fill="#fff"/><circle cx="34.6" cy="50.8" r="1.4" fill="#fff"/><path d="M33.5 52.4 Q37 55 40.5 52.4" fill="none" stroke="#fff" stroke-width="1" opacity=".7" stroke-linecap="round"/><path class="lash" d="M29.5 42 Q37 34 44.5 42 M29.5 42 l-3 -1.5" stroke-width="2.8"/><ellipse cx="59" cy="46.5" rx="7" ry="8.6" fill="#fff"/><ellipse cx="59" cy="47.2" rx="5.9" ry="7.6" style="fill:var(--iris)"/><ellipse cx="59" cy="47" rx="2.6" ry="3.8" fill="#14101f"/><circle cx="61.6" cy="43" r="2.7" fill="#fff"/><circle cx="56.6" cy="50.8" r="1.4" fill="#fff"/><path d="M55.5 52.4 Q59 55 62.5 52.4" fill="none" stroke="#fff" stroke-width="1" opacity=".7" stroke-linecap="round"/><path class="lash" d="M66.5 42 Q59 34 51.5 42 M66.5 42 l3 -1.5" stroke-width="2.8"/><g fill="#fff"><circle cx="34.5" cy="44" r="1.6"/><circle cx="56.5" cy="44" r="1.6"/><ellipse cx="37" cy="52.5" rx="4" ry="1.6" opacity=".8"/><ellipse cx="59" cy="52.5" rx="4" ry="1.6" opacity=".8"/></g><path d="M30 33 L42 28.5 M66 33 L54 28.5" stroke="var(--line)" stroke-width="1.8" stroke-linecap="round"/><path class="human" d="M47.4 53.6 q1 .9 1.8 0" fill="none" stroke="var(--nose)" stroke-width="1.2" stroke-linecap="round"/><path class="part s-cat s-panda s-calico s-bunny s-shiba s-redpanda s-fox s-bear s-koala" d="M44.8 53 Q48 51 51.2 53 Q50 56.4 48 56.4 Q46 56.4 44.8 53 Z" style="fill:var(--nose)"/><path d="M43 62 Q48 57 53 62" fill="none" stroke="#8a3f4f" stroke-width="2" stroke-linecap="round"/><path d="M30 54 q-5 8 0 10 q5 -2 0 -10 M66 54 q-5 8 0 10 q5 -2 0 -10" fill="#8fd3ff"/><g fill="#ff7f8f" opacity=".55"><ellipse cx="25.5" cy="57" rx="5.5" ry="2.8"/><ellipse cx="70.5" cy="57" rx="5.5" ry="2.8"/></g><path d="M23 58.5l2-3M26 58.5l2-3M68 58.5l2-3M71 58.5l2-3" stroke="#e85a70" stroke-width=".9" stroke-linecap="round"/></g>
       <g class="wear w-glasses" fill="none" stroke="#16161d" stroke-width="2.2"><circle cx="37" cy="47" r="10.5"/><circle cx="59" cy="47" r="10.5"/><path d="M47.5 47h1M26.5 46l-8-3M69.5 46l8-3"/></g>
       <g class="wear w-hat"><path d="M23 19 Q48 -10 73 19 Z" fill="#ff5d5d"/><rect x="63" y="15" width="22" height="6" rx="3" fill="#d94a4a"/></g>
+      <g class="prop p-pacifier"><circle cx="48" cy="67" r="4.5" fill="none" stroke="#ff7aa2" stroke-width="2"/><ellipse cx="48" cy="61" rx="9" ry="5.5" fill="#7ecbff" stroke="#3f7fb8" stroke-width="1.2"/><circle cx="48" cy="61" r="2.4" fill="#fff"/></g>
       <text class="topper" x="48" y="16" font-size="28" text-anchor="middle"></text>
       <path class="wear w-crown" d="M32 10 L30 -7 L40 2 L48 -11 L56 2 L66 -7 L64 10 Z" fill="#ffd23f" stroke="#c99400" stroke-width="1.5"/>
     </g>
@@ -578,6 +584,7 @@
     data.wear = state.wear.join(' ');
     buddy.dataset.skin = SKINS.includes(state.skin) ? state.skin : 'neutral';
     passenger.dataset.skin = SKINS.includes(state.rider) ? state.rider : 'neutral';
+    data.stage = state.stage || '';
     data.gift = state.gift ? 'yes' : 'no';
     for (const spot of document.querySelectorAll('.topper')) spot.textContent = state.topper || '';
     say.textContent = state.say;

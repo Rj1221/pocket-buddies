@@ -144,6 +144,29 @@ pub const ITEMS: &[(&str, &str, u8)] = &[
 ];
 const GIFTS_A_DAY: u32 = 2;
 
+// Diwali follows the lunar calendar, so each year's date has to be listed. Add years as they near.
+// The 2030 date differs by a day between calendars.
+const DIWALI: &[(i32, u32, u32)] = &[(2027, 10, 29), (2028, 10, 17), (2029, 11, 5), (2030, 10, 26)];
+
+/// (mark, what is said, what is worn) if this date is worth celebrating.
+fn festival(today: (i32, u32, u32), birthday: &str) -> Option<(&'static str, &'static str, &'static str)> {
+    let (_, month, date) = today;
+    Some(if birthday == format!("{month:02}-{date:02}") {
+        ("birthday", "Happy birthday!", "🎂")
+    } else if DIWALI.contains(&today) {
+        ("fireworks", "Happy Diwali!", "🪔")
+    } else if (month, date) == (1, 1) {
+        ("fireworks", "Happy New Year!", "🥳")
+    } else if month == 12 {
+        ("snow", "It's snowing!", "🎄")
+    } else {
+        return None;
+    })
+}
+
+const GROWN_DAYS: u32 = 3;
+const LEGEND_DAYS: u32 = 14;
+
 const HEARTS: u8 = 5;
 const ROUND_TICKS: u32 = secs(2);
 
@@ -280,6 +303,8 @@ pub struct Settings {
     pub wear: Vec<String>,
     pub rules: Vec<Rule>,
     pub meetings: Vec<Meeting>,
+    /// "MM-DD", or empty.
+    pub birthday: String,
 }
 
 impl Default for Settings {
@@ -305,6 +330,7 @@ impl Default for Settings {
             wear: Vec::new(),
             rules: Vec::new(),
             meetings: Vec::new(),
+            birthday: String::new(),
         }
     }
 }
@@ -348,6 +374,10 @@ pub struct Store {
     pub album: BTreeMap<String, u32>,
     /// The found item being worn on the head, or empty.
     pub topper: String,
+    /// Days the buddies have been used, which is how they grow up.
+    pub days: u32,
+    /// Day of the last festival celebration.
+    pub festival_day: i64,
 }
 
 impl Store {
@@ -357,6 +387,10 @@ impl Store {
             self.settings.size = defaults.size;
             self.settings.big_drop = defaults.big_drop;
             self.settings.version = SETTINGS_VERSION;
+        }
+        // Buddies that have been around since before they could grow do not turn back into babies.
+        if self.days == 0 && self.xp >= 100 {
+            self.days = GROWN_DAYS;
         }
     }
 }
@@ -736,6 +770,8 @@ pub struct Brain {
     /// Ticks since the buddies last started something on their own.
     since_show: u32,
     next_gift: u32,
+    /// (year, month, date)
+    today: (i32, u32, u32),
     /// (focusing, ticks left)
     pub pomodoro: Option<(bool, u32)>,
 }
@@ -772,6 +808,7 @@ impl Brain {
             marks: Vec::new(),
             since_show: u32::MAX,
             next_gift: secs(5 * 60),
+            today: (0, 0, 0),
         }
     }
 
@@ -905,16 +942,43 @@ impl Brain {
         }
     }
 
+    pub fn set_date(&mut self, year: i32, month: u32, date: u32) {
+        self.today = (year, month, date);
+    }
+
+    pub fn stage(&self) -> &'static str {
+        match self.store.days {
+            0..GROWN_DAYS => "baby",
+            GROWN_DAYS..LEGEND_DAYS => "grown",
+            _ => "legend",
+        }
+    }
+
+    /// What the buddies wear for today's festival.
+    pub fn costume(&self) -> Option<&'static str> {
+        festival(self.today, &self.store.settings.birthday).map(|(_, _, worn)| worn)
+    }
+
+    fn celebrate(&mut self, mark: &'static str, say: &str) {
+        self.since_show = 0;
+        self.say_all("cheer", secs(8), say);
+        self.marks.push((mark, 0.0, 0.0));
+    }
+
     /// Local date and time, for the daily missions and meeting reminders.
     pub fn set_clock(&mut self, day: i64, minute: i32) {
+        let mut new_day = false;
         if day != self.store.day {
+            new_day = true;
+            self.store.days += 1;
             self.store.day = day;
             self.store.counts = Counts::default();
             self.store.claimed.clear();
             self.store.hides_today = 0;
             self.store.gifts_today = 0;
         }
-        if minute == self.last_minute {
+        // A laptop can wake on a new day at the same minute it went to sleep.
+        if minute == self.last_minute && !new_day {
             return;
         }
         self.last_minute = minute;
@@ -924,6 +988,23 @@ impl Brain {
             self.react("morning");
         } else if !(5..23).contains(&hour) && minute % 10 == 0 && !self.sleeping() {
             self.react("night");
+        }
+        if new_day {
+            let days = self.store.days;
+            if days == GROWN_DAYS {
+                self.celebrate("confetti", "I grew up!");
+            } else if days == LEGEND_DAYS {
+                self.celebrate("fireworks", "I'm a LEGEND now!");
+            } else if days % 10 == 0 {
+                self.celebrate("confetti", &format!("Day {days} together!"));
+            }
+        }
+        if let Some((mark, say, _)) = festival(self.today, &self.store.settings.birthday) {
+            // Waits for a quiet moment rather than cutting something off.
+            if self.store.festival_day != day && self.may_interrupt() && self.free() {
+                self.store.festival_day = day;
+                self.celebrate(mark, say);
+            }
         }
         let due = self.store.settings.meetings.iter().find_map(|meeting| {
             let at = minute_of(&meeting.time)?;
@@ -1423,6 +1504,24 @@ impl Brain {
         }
         if name == "special" || name == "special2" {
             self.signature(usize::from(name == "special2"));
+            return;
+        }
+        if name == "stage" {
+            match self.stage() {
+                "baby" => self.pets[0].start("sad", secs(5), "Waaa! Pick me up!"),
+                "grown" => self.pets[0].start("charged", secs(5), "Power pose!"),
+                _ => {
+                    self.mischief(0);
+                    if !self.focusing() {
+                        self.pets[0].talk("Legend time!");
+                        self.marks.push(("fireworks", 0.0, 0.0));
+                    }
+                }
+            }
+            return;
+        }
+        if let Some(mark) = ["fireworks", "snow", "birthday"].iter().find(|known| **known == name) {
+            self.celebrate(mark, "Party!");
             return;
         }
         // Lets a script drop one without waiting.
@@ -1997,6 +2096,47 @@ mod tests {
     fn every_item_is_different() {
         let pictures: std::collections::HashSet<&str> = ITEMS.iter().map(|item| item.0).collect();
         assert_eq!((ITEMS.len(), pictures.len()), (40, 40));
+    }
+
+    #[test]
+    fn buddies_grow_with_the_days_they_are_used() {
+        let mut brain = brain();
+        let mut said = Vec::new();
+        for day in 1..=14 {
+            brain.set_clock(day, 12 * 60);
+            said.push((brain.stage(), brain.pets[0].say.clone()));
+        }
+        assert_eq!(said[0].0, "baby");
+        assert_eq!(said[2], ("grown", "I grew up!".to_string()));
+        assert_eq!(said[13], ("legend", "I'm a LEGEND now!".to_string()));
+
+        let mut old = Store { xp: 549, ..Store::default() };
+        old.upgrade();
+        assert_eq!(old.days, GROWN_DAYS);
+    }
+
+    #[test]
+    fn a_festival_is_celebrated_once_a_day_unless_quiet() {
+        let mut brain = brain();
+        brain.set_date(2027, 10, 29);
+        brain.set_clock(1, 12 * 60);
+        brain.set_clock(1, 12 * 60 + 1);
+        assert_eq!(brain.marks, [("fireworks", 0.0, 0.0)]);
+        assert_eq!(brain.costume(), Some("🪔"));
+
+        brain.marks.clear();
+        brain.say_all("walk", 0, "");
+        brain.store.hides_today = 3;
+        brain.store.festival_day = 0;
+        brain.set_clock(1, 12 * 60 + 2);
+        assert!(brain.marks.is_empty());
+
+        assert_eq!(festival((2027, 3, 4), "03-04").unwrap().0, "birthday");
+        assert!(festival((2027, 3, 4), "").is_none());
+        let page = include_str!("../../src/fx.html");
+        for mark in ["fireworks", "snow", "birthday", "confetti"] {
+            assert!(page.contains(&format!("{mark}:")), "fx.html cannot draw {mark}");
+        }
     }
 
     #[test]

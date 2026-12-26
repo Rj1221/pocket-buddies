@@ -20,6 +20,11 @@ together, swing, sing, squabble and hug it out, and they cheer you on while you 
   It fades in a few seconds, and Ctrl+Alt+P clears it at once
 - **Gifts:** a box parachutes in up to twice a day. Open it to fill a 40 item album, some of them
   rare, and wear what you find
+- **Grow up:** they start as babies, grow up on day 3 and turn legend on day 14, with a new move
+  each time
+- **Festivals:** fireworks for Diwali and New Year, snow in December, a cake on your birthday
+- **Quiet when asked:** hide them a few times just after they start something and they keep to
+  themselves for the day
 - **React:** pick one up, lift it high, drop it. A big fall ripples the whole screen. Plug the
   charger in and lightning strikes; pull it out and they run flat
 - **Ride together:** one starts pedalling, the other runs over and hops on
